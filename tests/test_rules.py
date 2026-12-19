@@ -120,6 +120,11 @@ class Helpers(unittest.TestCase):
             self.assertIsNone(rules.dedupe_id(base + tail), tail)
         self.assertIsNone(rules.dedupe_id("https://www.canva.com/folder/1"))
 
+    def test_urls_without_scheme_are_provisional_titles(self):
+        self.assertTrue(rules.is_provisional_title("accounts.google.com/v3/signin/challenge/pk?TL=abc&checkConnection=x"))
+        for title in ("Sign in - Google Accounts", "Budget 2026/27 - Presentation", "v1.2/final", "a.b/c"):
+            self.assertFalse(rules.is_provisional_title(title), title)
+
     def test_provisional_titles(self):
         for title in ("", "  ", "https://www.canva.com/design/x", "www.canva.com/design/DAF/edit", "Redirecting... | Canva", "about:blank"):
             self.assertTrue(rules.is_provisional_title(title), title)

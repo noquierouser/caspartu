@@ -195,6 +195,10 @@ def is_provisional_title(title: str) -> bool:
     if not text:
         return True
     lowered = text.lower()
+    # A URL shown without its scheme: one unbroken word with a host and a path.
+    host = lowered.split("/", 1)[0]
+    if " " not in lowered and "/" in lowered and "." in host and len(lowered) > 20:
+        return True
     return (
         lowered.startswith(("http://", "https://", "about:", "redirecting"))
         or "canva.com/" in lowered

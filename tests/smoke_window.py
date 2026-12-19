@@ -45,6 +45,7 @@ failures: list[str] = []
 handoff_view = None
 server = None
 started = False
+give_up = False
 
 
 def check(condition: bool, text: str) -> None:
@@ -56,6 +57,11 @@ def check(condition: bool, text: str) -> None:
 def open_windows(ok: bool) -> None:
     global started
     if started:
+        return
+    if not ok and not give_up:
+        # A redirect on the way to the home page reports an aborted load first; wait for
+        # the real one, and only accept a failure once the fallback timer has fired.
+        print(f"(load reported as failed at {win.home_view.url().toString()}; waiting)", flush=True)
         return
     started = True
     check(ok, "the home page loaded")
@@ -146,6 +152,15 @@ def verify_dropper(raw) -> None:
 
 
 win.home_view.loadFinished.connect(open_windows)
+
+
+def home_fallback() -> None:
+    global give_up
+    give_up = True
+    open_windows(False)
+
+
+QTimer.singleShot(25000, home_fallback)
 QTimer.singleShot(60000, lambda: (failures.append("timed out"), app.quit()))
 app.exec()
 win._close_approved = True
