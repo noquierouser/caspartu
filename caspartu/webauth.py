@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import logging
 
+import shiboken6
+
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget, QPushButton, QVBoxLayout
 
@@ -54,6 +56,9 @@ class WebAuthDialog(QDialog):
         self.request = request
         self._state = ""
         self._finished = False
+        # Read once, now: Qt frees the object behind the request as soon as it completes, and
+        # asking the request for anything after that crashes the whole application.
+        self._site = request.relyingPartyId() or tr("the site")
         self.setWindowTitle(tr("Security key"))
         self.setWindowModality(Qt.WindowModality.WindowModal)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
@@ -105,13 +110,18 @@ class WebAuthDialog(QDialog):
             widget.setVisible(widget in widgets)
 
     def _on_state(self, state) -> None:
-        self._state = name = _name(state)
-        site = self.request.relyingPartyId() or tr("the site")
-        self.error.clear()
-        if name in FINAL:
+        if self._finished:
+            return
+        # State changes arrive queued, so the request may already have ended by the time one
+        # is handled. state() is the only call that stays safe then; check it before the rest.
+        if _name(state) in FINAL or self._request_state() in FINAL:
+            self._state = "Completed"
             self._finished = True
             self.accept()
             return
+        self._state = name = _name(state)
+        site = self._site
+        self.error.clear()
         if name == "SelectAccount":
             self.heading.setText(tr("Choose an account"))
             self.detail.setText(tr("The key has several accounts for {site}.").format(site=site))
@@ -163,7 +173,18 @@ class WebAuthDialog(QDialog):
 
     # --- actions ------------------------------------------------------------------
 
+    def _alive(self) -> bool:
+        """Whether the request can still be talked to."""
+        return not self._finished and self._request_state() not in FINAL
+
+    def _request_state(self) -> str:
+        if not shiboken6.isValid(self.request):
+            return "Completed"  # Qt already deleted the request object itself
+        return _name(self.request.state())
+
     def _primary(self) -> None:
+        if not self._alive():
+            return
         if self._state == "SelectAccount":
             item = self.accounts.currentItem()
             if item is not None:
@@ -183,14 +204,15 @@ class WebAuthDialog(QDialog):
             self.request.retry()
 
     def reject(self) -> None:
-        if not self._finished:
+        if self._alive():
             self._finished = True
             self.request.cancel()
+        self._finished = True
         super().reject()
 
 
 def show_dialog(request, parent) -> WebAuthDialog:
-    log.info("WebAuthn request for %s", request.relyingPartyId())
     dialog = WebAuthDialog(request, parent)
+    log.info("WebAuthn request for %s", dialog._site)
     dialog.open()
     return dialog

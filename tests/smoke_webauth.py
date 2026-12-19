@@ -36,14 +36,20 @@ class Fake(QObject):
         self.stateChanged.emit(state)
 
     def state(self): return self._state
-    def relyingPartyId(self): return "canva.com"
-    def userNames(self): return ["alice@example.com", "bob@example.com"]
-    def pinRequest(self): return self.pin
-    def requestFailureReason(self): return self.failure
-    def setSelectedAccount(self, name): self.calls.append(("account", name))
-    def setPin(self, pin): self.calls.append(("pin", pin))
-    def retry(self): self.calls.append(("retry",))
-    def cancel(self): self.calls.append(("cancel",))
+
+    def _use(self, what):
+        # Like Qt: once the request has ended, anything but state() is a use-after-free.
+        if self._state in (State.Completed, State.Cancelled):
+            self.calls.append(("CRASH", what))
+
+    def relyingPartyId(self): self._use("relyingPartyId"); return "canva.com"
+    def userNames(self): self._use("userNames"); return ["alice@example.com", "bob@example.com"]
+    def pinRequest(self): self._use("pinRequest"); return self.pin
+    def requestFailureReason(self): self._use("requestFailureReason"); return self.failure
+    def setSelectedAccount(self, name): self._use("setSelectedAccount"); self.calls.append(("account", name))
+    def setPin(self, pin): self._use("setPin"); self.calls.append(("pin", pin))
+    def retry(self): self._use("retry"); self.calls.append(("retry",))
+    def cancel(self): self._use("cancel"); self.calls.append(("cancel",))
 
 
 failures = []
@@ -102,6 +108,17 @@ dialog2 = WebAuthDialog(fake2)
 dialog2.show()
 fake2.go(State.Completed)
 check(not dialog2.isVisible() and fake2.calls == [], "on completion it closes without cancelling")
+
+# Regression: the app crashed when the key was touched. A queued state change was handled
+# after the request had already completed, and the dialog asked the dead request for data.
+fake3 = Fake()
+dialog3 = WebAuthDialog(fake3)
+dialog3.show()
+fake3._state = State.Completed  # the request ends first...
+fake3.stateChanged.emit(State.CollectPin)  # ...and a stale state change arrives afterwards
+dialog3._primary()
+dialog3.reject()
+check(not dialog3.isVisible() and fake3.calls == [], f"a finished request is never touched again: {fake3.calls}")
 
 print("RESULT:", "all good" if not failures else f"{len(failures)} failures", flush=True)
 sys.exit(1 if failures else 0)
