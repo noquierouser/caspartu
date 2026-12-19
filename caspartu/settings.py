@@ -1,4 +1,4 @@
-"""Preferencias del usuario, guardadas en ~/.config/caspartu/settings.json."""
+"""User preferences, stored in ~/.config/caspartu/settings.json."""
 
 from __future__ import annotations
 
@@ -14,13 +14,13 @@ log = logging.getLogger("caspartu.settings")
 ZOOM_STEPS = (0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 4.0, 5.0)
 
 DEFAULTS = {
-    "download_dir": "",  # vacío: la carpeta de descargas del sistema
+    "download_dir": "",  # empty: the system downloads folder
     "ask_download_location": False,
     "zoom_factor": 1.0,
     "disable_hardware_acceleration": False,
     "discard_inactive_tabs": True,
     "spellcheck": True,
-    "spellcheck_languages": [],  # vacío: se eligen según el idioma del sistema
+    "spellcheck_languages": [],  # empty: chosen from the system language
 }
 
 
@@ -54,7 +54,7 @@ def nearest_zoom(value: float) -> float:
 
 
 def zoom_step(current: float, direction: int) -> float:
-    """Siguiente escala hacia arriba (1) o hacia abajo (-1), sin salirse de la lista."""
+    """Next zoom step up (1) or down (-1), staying within the list."""
     index = ZOOM_STEPS.index(nearest_zoom(current)) + direction
     return ZOOM_STEPS[max(0, min(len(ZOOM_STEPS) - 1, index))]
 
@@ -66,7 +66,7 @@ def load(path: Path | None = None) -> dict:
     except FileNotFoundError:
         return dict(DEFAULTS)
     except (OSError, ValueError) as error:
-        log.warning("no se pudieron leer las preferencias: %s", error)
+        log.warning("could not read the preferences: %s", error)
         return dict(DEFAULTS)
 
 
@@ -79,16 +79,16 @@ def save(data: dict, path: Path | None = None) -> None:
         os.chmod(temporary, 0o600)
         os.replace(temporary, path)
     except OSError as error:
-        log.warning("no se pudieron guardar las preferencias: %s", error)
+        log.warning("could not save the preferences: %s", error)
 
 
 def system_download_dir() -> Path:
-    """Carpeta de descargas del sistema (respeta xdg-user-dirs)."""
+    """System downloads folder (honours xdg-user-dirs)."""
     return Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation))
 
 
 def download_dir(data: dict) -> Path:
-    """Carpeta configurada si existe o puede crearse; si no, la del sistema."""
+    """The configured folder if it exists or can be created; otherwise the system one."""
     folder = data.get("download_dir") or ""
     if folder:
         candidate = Path(folder)
@@ -97,5 +97,5 @@ def download_dir(data: dict) -> Path:
             if os.access(candidate, os.W_OK):
                 return candidate
         except OSError as error:
-            log.warning("carpeta de descargas no disponible (%s): %s", candidate, error)
+            log.warning("downloads folder unavailable (%s): %s", candidate, error)
     return system_download_dir()

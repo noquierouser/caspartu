@@ -1,11 +1,11 @@
-"""Reglas de navegación, sin dependencias de Qt para poder probarlas solas."""
+"""Navigation rules, free of Qt dependencies so they can be tested on their own."""
 
 from __future__ import annotations
 
 import re
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-# El parámetro evita la pantalla «Abriendo en la app para escritorio» al iniciar.
+# The parameter avoids the "Opening in the desktop app" screen at startup.
 HOME_URL = "https://www.canva.com/?continue_in_browser=true"
 
 _CANVA_HOST = re.compile(r"(?:^|\.)canva\.com$")
@@ -22,12 +22,12 @@ _DESIGN_ID = re.compile(r"^/design/(D[A-Za-z0-9_-]{10})(?:/|$)")
 _INTERNAL_SCHEMES = {"about", "blob", "data"}
 _EXTERNAL_SCHEMES = {"http", "https", "mailto", "tel"}
 
-# Resultados de classify_new_window
+# Results of classify_new_window
 POPUP = "popup"
 TAB = "tab"
 EXTERNAL = "external"
 BLOCK = "block"
-# Resultado adicional de classify_navigation
+# Additional result of classify_navigation
 ALLOW = "allow"
 
 
@@ -39,7 +39,7 @@ def _split(url: str):
 
 
 def is_web_scheme(scheme: str) -> bool:
-    """Esquemas que se cargan dentro de la app; el resto nunca se entrega al sistema sin revisar."""
+    """Schemes loaded inside the app; anything else is never handed to the system unchecked."""
     return scheme in ("http", "https") or scheme in _INTERNAL_SCHEMES
 
 
@@ -66,7 +66,7 @@ def is_canva_auth(url: str) -> bool:
 
 
 def design_id(url: str) -> str | None:
-    """Identificador del diseño en rutas /design/<id>/..., o None si no es un diseño."""
+    """Design identifier in /design/<id>/... paths, or None if it is not a design."""
     parts = _split(url)
     if not parts or not is_canva(url):
         return None
@@ -78,10 +78,10 @@ _COPY_ACTIONS = ("remix",)
 
 
 def dedupe_id(url: str) -> str | None:
-    """Identificador para no abrir dos veces el mismo diseño.
+    """Identifier used to avoid opening the same design twice.
 
-    Como la app oficial, se compara solo el id: un enlace de vista de un diseño ya abierto
-    enfoca su pestaña. La excepción es `/remix`, que crea una copia nueva a partir de ese id.
+    Like the official app, only the id is compared: a view link to a design that is already
+    open focuses its tab. The exception is `/remix`, which creates a new copy from that id.
     """
     found = design_id(url)
     if not found:
@@ -92,11 +92,11 @@ def dedupe_id(url: str) -> str | None:
 
 
 def classify_new_window(url: str, is_dialog: bool) -> str:
-    """Decide dónde va una ventana nueva pedida por la página."""
+    """Decide where a new window requested by the page goes."""
     if is_dialog:
         return POPUP
     if is_blank(url):
-        return TAB  # provisional: se decide al conocer su primera URL real
+        return TAB  # provisional: decided once its first real URL is known
     if is_oauth_provider(url) or is_canva_auth(url):
         return POPUP
     if is_canva(url):
@@ -108,9 +108,9 @@ def classify_new_window(url: str, is_dialog: bool) -> str:
 
 
 def classify_navigation(url: str, *, link_click: bool, fresh: bool) -> str:
-    """Decide si una pestaña puede navegar a `url` dentro de la app.
+    """Decide whether a tab may navigate to `url` inside the app.
 
-    `fresh` indica que la pestaña aún no ha mostrado ninguna página de Canva.
+    `fresh` means the tab has not shown any Canva page yet.
     """
     if is_blank(url) or is_canva(url) or is_oauth_provider(url):
         return ALLOW
@@ -120,17 +120,17 @@ def classify_navigation(url: str, *, link_click: bool, fresh: bool) -> str:
     if parts.scheme in _INTERNAL_SCHEMES:
         return ALLOW
     if parts.scheme in _EXTERNAL_SCHEMES:
-        # Las redirecciones y envíos de formularios (pagos, SSO) siguen dentro;
-        # solo los clics en enlaces y las pestañas recién creadas salen al navegador.
+        # Redirects and form submissions (payments, SSO) stay inside;
+        # only link clicks and newly created tabs go out to the browser.
         return EXTERNAL if (link_click or fresh) else ALLOW
     return BLOCK
 
 
 def continue_in_browser(url: str) -> str | None:
-    """URL para saltarse el traspaso a la app de escritorio, o None si no aplica.
+    """URL that skips the handoff to the desktop app, or None if it does not apply.
 
-    Canva muestra «Abriendo en la app para escritorio» e intenta un enlace canva://
-    cuando la cuenta prefiere la app. Con este parámetro sigue en la misma ventana.
+    Canva shows "Opening in the desktop app" and tries a canva:// link when the
+    account prefers the app. With this parameter it stays in the same window.
     """
     parts = _split(url)
     if not parts or not is_canva(url):
@@ -142,8 +142,8 @@ def continue_in_browser(url: str) -> str | None:
     return urlunsplit(parts._replace(query=urlencode(query)))
 
 
-# Rutas que la app oficial de Canva acepta en enlaces canva://url/<ruta>.
-# `*` es un segmento cualquiera y `**` cualquier resto de la ruta.
+# Paths that the official Canva app accepts in canva://url/<path> links.
+# `*` is any single segment and `**` any remainder of the path.
 _DEEPLINK_PATTERNS = tuple(
     tuple(pattern.strip("/").split("/")) if pattern != "/" else ()
     for pattern in (
@@ -172,10 +172,10 @@ def _path_allowed(path: str) -> bool:
 
 
 def resolve_link(link: str | None) -> str | None:
-    """Convierte un argumento de lanzamiento en una URL de Canva que se pueda abrir.
+    """Turn a launch argument into a Canva URL that can be opened.
 
-    Acepta `canva://url/<ruta>` (solo las rutas que admite la app oficial) y enlaces
-    https de canva.com. Devuelve None para todo lo demás.
+    Accepts `canva://url/<path>` (only the paths the official app supports) and
+    canva.com https links. Returns None for everything else.
     """
     if not link:
         return None
@@ -190,7 +190,7 @@ def resolve_link(link: str | None) -> str | None:
 
 
 def is_provisional_title(title: str) -> bool:
-    """Títulos de paso que aparecen mientras una página carga y no conviene mostrar."""
+    """Transient titles that appear while a page loads and are better not shown."""
     text = title.strip()
     if not text:
         return True
@@ -203,7 +203,7 @@ def is_provisional_title(title: str) -> bool:
 
 
 def redact(url: str) -> str:
-    """URL sin parámetros ni fragmento, apta para el registro."""
+    """URL without query or fragment, safe for the log."""
     parts = _split(url)
     if not parts or parts.scheme not in ("http", "https"):
         return url.split("?", 1)[0].split("#", 1)[0][:80]

@@ -1,4 +1,4 @@
-"""Ventana principal con pestañas, ventanas emergentes de login y permisos."""
+"""Main window with tabs, login popup windows and permissions."""
 
 from __future__ import annotations
 
@@ -25,11 +25,12 @@ from . import __version__, chrome, decoration, icon, rules, settings, webauth, w
 from .config_dialog import SettingsDialog
 from .downloads import DownloadManager, Notifier
 from .eyedropper import BRIDGE_NAME, ColorPicker, EyeDropperBridge
+from .i18n import tr
 
 log = logging.getLogger("caspartu.window")
 
 APP_TITLE = "Caspartú"
-LOADING_TITLE = "Cargando…"
+LOADING_TITLE = tr("Loading…")
 CLOSED_TABS_MAX = 10
 MIN_WINDOW_SIZE = QSize(700, 500)
 HOVER_CARD_DELAY_MS = 200
@@ -52,60 +53,60 @@ _GRANTED_PERMISSIONS = {
 
 
 def open_external(url: str) -> None:
-    """Abre `url` en el navegador del sistema."""
-    log.info("al navegador del sistema: %s", rules.redact(url))
+    """Open `url` in the system browser."""
+    log.info("sent to the system browser: %s", rules.redact(url))
     QDesktopServices.openUrl(QUrl(url))
 
 
 class WebPage(QWebEnginePage):
-    """Página que aplica las reglas de navegación según su papel."""
+    """Page that applies the navigation rules for its role."""
 
     def __init__(self, profile: QWebEngineProfile, role: str, window: "MainWindow", parent=None):
         super().__init__(profile, parent)
         self.role = role
         self.window_ref = window
-        self.fresh = True  # aún no ha mostrado ninguna página de Canva
+        self.fresh = True  # has not shown any Canva page yet
         self.design_id: str | None = None
-        self.pending_url: str | None = None  # pestaña restaurada que aún no se ha cargado
-        self.tab_label = None  # chrome.TabLabel de su pestaña, si tiene
+        self.pending_url: str | None = None  # restored tab that has not been loaded yet
+        self.tab_label = None  # chrome.TabLabel of its tab, if it has one
         self.tab_title = ""
-        self.closing = False  # se pidió cerrar y la página aún puede negarse
+        self.closing = False  # a close was requested and the page may still refuse
         self.close_cancelled = False
-        self.close_request = 0  # número de la petición de cierre en curso
-        self.close_timed_out = False  # la última petición no obtuvo respuesta
+        self.close_request = 0  # number of the close request in progress
+        self.close_timed_out = False  # the last request got no answer
         self.dialog_open = False
         self.last_unfocused = time.monotonic()
-        self.thumbnail = None  # QPixmap de la última vez que estuvo a la vista
-        self.overlay = None  # widgets.OfflineOverlay, si alguna carga falló
+        self.thumbnail = None  # QPixmap from the last time it was visible
+        self.overlay = None  # widgets.OfflineOverlay, if a load ever failed
         if role != POPUP:
-            # Puente mínimo para el cuentagotas; las ventanas de login no lo reciben.
+            # Minimal bridge for the eyedropper; login windows do not get it.
             self.channel = QWebChannel(self)
             self.eyedropper = EyeDropperBridge(self, window.picker)
             self.channel.registerObject(BRIDGE_NAME, self.eyedropper)
             self.setWebChannel(self.channel)
-        # Siempre a través de window_ref: una pestaña puede cambiar de ventana.
+        # Always through window_ref: a tab can move to another window.
         self.newWindowRequested.connect(lambda request: self.window_ref.handle_new_window(self, request))
         self.permissionRequested.connect(self._on_permission)
         self.fullScreenRequested.connect(lambda request: self.window_ref.handle_fullscreen(request, self))
         self.webAuthUxRequested.connect(self._on_webauth)
         self.renderProcessTerminated.connect(
-            lambda status, code: log.error("el proceso de render terminó (%s, código %s)", status.name, code)
+            lambda status, code: log.error("render process terminated (%s, code %s)", status.name, code)
         )
 
     def acceptNavigationRequest(self, url: QUrl, nav_type, is_main_frame: bool) -> bool:
         scheme = url.scheme()
         if scheme == "canva":
-            # Traspaso a la app de escritorio: no existe en Linux, se sigue aquí mismo.
+            # Handoff to the desktop app: it does not exist on Linux, so we carry on right here.
             self.window_ref.handle_desktop_handoff(self)
             return False
         if not rules.is_web_scheme(scheme):
-            # Con la política de esquemas abierta, cualquier otro protocolo llega aquí.
-            # Solo un clic en un enlace de correo o teléfono sale al sistema; el resto se bloquea.
+            # With the scheme policy left open, any other protocol ends up here.
+            # Only a click on a mail or phone link goes out to the system; everything else is blocked.
             link_click = nav_type == QWebEnginePage.NavigationType.NavigationTypeLinkClicked
             if is_main_frame and link_click and scheme in ("mailto", "tel"):
                 open_external(url.toString())
             else:
-                log.info("protocolo bloqueado: %s", scheme)
+                log.info("blocked protocol: %s", scheme)
             return False
         if not is_main_frame or self.role == POPUP:
             return True
@@ -120,31 +121,31 @@ class WebPage(QWebEnginePage):
         if decision == rules.EXTERNAL:
             open_external(target)
         else:
-            log.info("navegación bloqueada: %s", rules.redact(target))
+            log.info("blocked navigation: %s", rules.redact(target))
         if self.fresh and self.role == EDITOR:
             self.window_ref.discard_page(self)
         return False
 
     def _on_webauth(self, request) -> None:
-        # Llave de seguridad o passkey: el diálogo va sobre la ventana que muestra esta página.
+        # Security key or passkey: the dialog goes over the window showing this page.
         view = QWebEngineView.forPage(self)
         webauth.show_dialog(request, view.window() if view is not None else self.window_ref)
 
     def javaScriptConfirm(self, url: QUrl, message: str) -> bool:
         if not self.closing:
             return super().javaScriptConfirm(url, message)
-        # La página tiene cambios sin guardar y Chromium pregunta antes de cerrarla.
+        # The page has unsaved changes and Chromium asks before closing it.
         self.dialog_open = True
         if self.window_ref.group.asking(self):
-            # Se está cerrando la ventana entera: se muestra de qué pestaña se trata.
+            # The whole window is closing: show which tab this is about.
             self.window_ref.show_page(self)
         box = QMessageBox(self.window_ref)
         box.setIcon(QMessageBox.Icon.Question)
         box.setWindowTitle(APP_TITLE)
-        box.setText("¿Quieres salir de esta pestaña?")
-        box.setInformativeText("Es posible que los cambios que hiciste no se guarden.")
-        leave = box.addButton("Continuar", QMessageBox.ButtonRole.AcceptRole)
-        box.addButton("Cancelar", QMessageBox.ButtonRole.RejectRole)
+        box.setText(tr("Leave this tab?"))
+        box.setInformativeText(tr("Changes you made may not be saved."))
+        leave = box.addButton(tr("Continue"), QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(tr("Cancel"), QMessageBox.ButtonRole.RejectRole)
         box.exec()
         accepted = box.clickedButton() is leave
         self.dialog_open = False
@@ -159,15 +160,15 @@ class WebPage(QWebEnginePage):
         origin = permission.origin().toString()
         kind = permission.permissionType()
         if rules.is_canva(origin) and kind in _GRANTED_PERMISSIONS:
-            log.info("permiso concedido: %s", kind.name)
+            log.info("permission granted: %s", kind.name)
             permission.grant()
         else:
-            log.info("permiso denegado: %s para %s", kind.name, rules.redact(origin))
+            log.info("permission denied: %s for %s", kind.name, rules.redact(origin))
             permission.deny()
 
 
 class PopupWindow(QMainWindow):
-    """Ventana emergente de login; se cierra sola cuando la página lo pide."""
+    """Login popup window; it closes itself when the page asks for it."""
 
     def __init__(self, profile: QWebEngineProfile, window: "MainWindow"):
         super().__init__()
@@ -189,7 +190,7 @@ class PopupWindow(QMainWindow):
 
 
 def spellcheck_dictionaries() -> list[str]:
-    """Idiomas con diccionario instalado para el corrector de Qt WebEngine."""
+    """Languages with an installed dictionary for the Qt WebEngine spell checker."""
     folders = []
     if os.environ.get("QTWEBENGINE_DICTIONARIES_PATH"):
         folders.append(Path(os.environ["QTWEBENGINE_DICTIONARIES_PATH"]))
@@ -201,7 +202,7 @@ def spellcheck_dictionaries() -> list[str]:
 
 
 def discard_after_seconds() -> int:
-    """Tiempo sin usar tras el que una pestaña libera su memoria; menos RAM, menos espera."""
+    """Idle time after which a tab releases its memory; the less RAM, the shorter the wait."""
     try:
         for line in Path("/proc/meminfo").read_text().splitlines():
             if line.startswith("MemTotal:"):
@@ -216,7 +217,7 @@ def discard_after_seconds() -> int:
 
 
 class WindowGroup(QObject):
-    """Lo que comparten todas las ventanas: preferencias, descargas, zoom y pestañas cerradas."""
+    """What all windows share: preferences, downloads, zoom and closed tabs."""
 
     restart_requested = Signal()
     reset_requested = Signal()
@@ -231,11 +232,11 @@ class WindowGroup(QObject):
         self.windows: list["MainWindow"] = []
         self.main: "MainWindow | None" = None
         self.closed_urls: list[str] = []
-        self.final_state: dict | None = None  # sesión tomada justo antes de cerrar las ventanas
+        self.final_state: dict | None = None  # session captured right before the windows close
         self.icon_fetcher = None
-        self._ask: dict | None = None  # consulta en curso a las pestañas antes de cerrar ventanas
+        self._ask: dict | None = None  # query in progress to the tabs before closing windows
         self._ask_serial = 0
-        self._force_until = 0.0  # tras una pestaña que no respondió, insistir cierra sin preguntar
+        self._force_until = 0.0  # after a tab that did not answer, trying again closes without asking
         self.notifier = getattr(profile, "notifier", None) or Notifier(self)
         self.downloads: DownloadManager | None = None
         self.dictionaries = spellcheck_dictionaries()
@@ -304,15 +305,17 @@ class WindowGroup(QObject):
         for _window, view in self.all_views():
             view.setZoomFactor(self.zoom)
         if self.main:
-            self.main.statusBar().showMessage(f"Escala de interfaz: {round(self.zoom * 100)} %", 3000)
+            self.main.statusBar().showMessage(
+                tr("Interface scale: {percent}%").format(percent=round(self.zoom * 100)), 3000
+            )
 
-    # --- corrector ------------------------------------------------------------
+    # --- spell checker --------------------------------------------------------
 
     def spellcheck_languages(self) -> list[str]:
         chosen = [name for name in self.preferences.get("spellcheck_languages") or [] if name in self.dictionaries]
         if chosen:
             return chosen
-        # Por defecto solo el idioma del sistema: con un diccionario de otro idioma todo saldría subrayado.
+        # By default only the system language: a dictionary for another language would underline everything.
         locale = QLocale.system().name()
         language = locale.split("_")[0]
         if locale in self.dictionaries:
@@ -325,19 +328,19 @@ class WindowGroup(QObject):
         self.profile.setSpellCheckLanguages(languages)
         self.profile.setSpellCheckEnabled(enabled)
 
-    # --- memoria --------------------------------------------------------------
+    # --- memory ---------------------------------------------------------------
 
-    # --- preguntar antes de cerrar ventanas ---------------------------------------
+    # --- ask before closing windows -----------------------------------------------
 
     def ask_to_close(self, windows: list, on_accept) -> bool:
-        """Da a las pestañas de `windows` la ocasión de avisar de cambios sin guardar.
+        """Give the tabs in `windows` a chance to warn about unsaved changes.
 
-        Devuelve True si no hay nada que preguntar y se puede cerrar ya. Si no, pregunta a
-        las pestañas de una en una y llama a `on_accept` cuando todas aceptan; si el usuario
-        cancela en alguna, no se cierra nada.
+        Returns True if there is nothing to ask and closing can go ahead right away. Otherwise
+        it asks the tabs one at a time and calls `on_accept` once all of them agree; if the
+        user cancels on any of them, nothing is closed.
         """
         if self._ask is not None:
-            return False  # ya hay una consulta en marcha
+            return False  # a query is already in progress
         if time.monotonic() < self._force_until:
             self._force_until = 0.0
             return True
@@ -377,17 +380,17 @@ class WindowGroup(QObject):
         ask["accept"]()
 
     def ask_answered(self, page) -> bool:
-        """La página aceptó cerrarse. True si la respuesta era para la consulta de ventana."""
+        """The page agreed to close. True if the answer was for the window-level query."""
         if not self.asking(page):
             return False
         page.closing = False
         self._ask["current"] = None
-        self._ask_serial += 1  # anula el temporizador de esta página
+        self._ask_serial += 1  # cancels this page's timer
         self._ask_next()
         return True
 
     def ask_cancelled(self) -> None:
-        """El usuario decidió quedarse: se abandona el cierre de ventanas."""
+        """The user chose to stay: closing the windows is abandoned."""
         ask, self._ask = self._ask, None
         if ask is None:
             return
@@ -402,26 +405,26 @@ class WindowGroup(QObject):
             return
         page = self._ask["current"]
         if page is not None and shiboken6.isValid(page) and page.dialog_open:
-            # El usuario aún tiene la pregunta delante: se sigue esperando.
+            # The user still has the question on screen: keep waiting.
             QTimer.singleShot(CLOSE_TIMEOUT_MS, self, lambda: self._ask_timeout(serial))
             return
         self.ask_cancelled()
         self._force_until = time.monotonic() + 30
         if self.main is not None:
             self.main.statusBar().showMessage(
-                "Una pestaña no respondió. Vuelve a cerrar la ventana para forzar el cierre.", 10000
+                tr("A tab did not respond. Close the window again to force it to close."), 10000
             )
 
     def approve_close(self) -> None:
-        """Marca todas las ventanas para cerrarse sin preguntar (ya se preguntó, o no procede)."""
+        """Mark every window to close without asking (already asked, or not applicable)."""
         for window in self.windows:
             window._close_approved = True
 
     def close_timeout(self, view, request: int) -> None:
-        """La página no contestó a la petición de cierre.
+        """The page did not answer the close request.
 
-        No se cierra a la fuerza: podría tener cambios sin guardar y estar solo lenta. Se
-        libera la petición y, si el usuario vuelve a cerrarla, entonces sí se cierra.
+        It is not closed by force: it might have unsaved changes and just be slow. The
+        request is released and, if the user closes it again, then it does get closed.
         """
         if not shiboken6.isValid(view):
             return
@@ -431,11 +434,11 @@ class WindowGroup(QObject):
         page.closing = False
         page.close_timed_out = True
         page.window_ref.statusBar().showMessage(
-            "La pestaña no respondió. Vuelve a cerrarla para forzar el cierre.", 10000
+            tr("The tab did not respond. Close it again to force it to close."), 10000
         )
 
     def discard_inactive(self, now: float | None = None) -> int:
-        """Descarta las pestañas que llevan mucho sin verse; se recargan al volver a ellas."""
+        """Discard tabs that have not been seen for a long time; they reload when revisited."""
         if not self.preferences.get("discard_inactive_tabs"):
             return 0
         now = time.monotonic() if now is None else now
@@ -450,7 +453,7 @@ class WindowGroup(QObject):
                 or page.recentlyAudible()
                 or page.closing
                 or page.dialog_open
-                # Qt marca como Active las páginas que no conviene tocar (visibles, con sonido…).
+                # Qt marks as Active the pages that are best left alone (visible, playing sound…).
                 or page.recommendedState() == QWebEnginePage.LifecycleState.Active
                 or page.lifecycleState() == QWebEnginePage.LifecycleState.Discarded
                 or now - page.last_unfocused < self._discard_after
@@ -459,7 +462,7 @@ class WindowGroup(QObject):
             page.setLifecycleState(QWebEnginePage.LifecycleState.Discarded)
             discarded += 1
         if discarded:
-            log.info("pestañas inactivas descartadas: %d", discarded)
+            log.info("inactive tabs discarded: %d", discarded)
         return discarded
 
     def session_state(self) -> dict:
@@ -487,12 +490,12 @@ class MainWindow(QMainWindow):
         secondary: bool = False,
     ):
         super().__init__()
-        # frameless: la app dibuja todo; theme: el tema pone borde, sombra y redondeo pero no
-        # barra de título; system: decoración completa del sistema, sin botones propios.
+        # frameless: the app draws everything; theme: the theme provides border, shadow and
+        # rounded corners but no title bar; system: full system decoration, no buttons of our own.
         self.frame_mode = frame_mode
         self.own_controls = frame_mode != decoration.SYSTEM
         if frame_mode == decoration.FRAMELESS:
-            # Sin marco del sistema: la fila de pestañas hace de barra de título, como en la app oficial.
+            # No system frame: the tab row acts as the title bar, as in the official app.
             self.setWindowFlag(Qt.WindowType.FramelessWindowHint, True)
         self.profile = profile
         self.secondary = secondary
@@ -547,14 +550,14 @@ class MainWindow(QMainWindow):
     def closed_urls(self) -> list[str]:
         return self.group.closed_urls
 
-    # --- pestañas -------------------------------------------------------------
+    # --- tabs -----------------------------------------------------------------
 
     def _add_tab(self, role: str, background: bool = False) -> QWebEngineView:
         view = widgets.WebView(self.tabs)
         page = WebPage(self.profile, role, self, view)
         view.setPage(page)
         view.setZoomFactor(self.group.zoom)
-        # Las señales pasan por window_ref: la pestaña puede mudarse a otra ventana.
+        # Signals go through window_ref: the tab can move to another window.
         page.titleChanged.connect(lambda title: page.window_ref._on_title_changed(view, title))
         page.iconChanged.connect(lambda icon: page.window_ref._on_icon_changed(view, icon))
         page.urlChanged.connect(lambda url: page.window_ref._on_url_changed(view, url))
@@ -568,20 +571,20 @@ class MainWindow(QMainWindow):
         return view
 
     def _attach(self, view: QWebEngineView, background: bool = False) -> None:
-        """Coloca una vista en la barra de esta ventana, con su icono, título y botón de cerrar."""
+        """Place a view in this window's tab bar, with its icon, title and close button."""
         page = view.page()
         page.window_ref = self
         index = self.tabs.addTab(view, "")
         if page.role == HOME:
             self.tabs.setTabIcon(index, chrome.ui_icon("home"))
             self.tabs.bar.setTabData(index, chrome.HOME_TAB)
-            self.tabs.setTabToolTip(index, "Inicio")
+            self.tabs.setTabToolTip(index, tr("Home"))
         else:
-            # Icono, título y botón de cerrar propios: ocupan siempre el mismo sitio,
-            # así la pestaña no cambia de ancho ni salta mientras carga.
+            # Our own icon, title and close button: they always take up the same space,
+            # so the tab neither changes width nor jumps while it loads.
             page.tab_label = chrome.TabLabel(self._placeholder_icon)
             self.tabs.bar.setTabButton(index, QTabBar.ButtonPosition.LeftSide, page.tab_label)
-            close = chrome.TabCloseButton("Cerrar pestaña")
+            close = chrome.TabCloseButton(tr("Close tab"))
             close.setMouseTracking(True)
             close.clicked.connect(lambda: page.window_ref._close_view(view))
             self.tabs.bar.setTabButton(index, QTabBar.ButtonPosition.RightSide, close)
@@ -595,11 +598,11 @@ class MainWindow(QMainWindow):
             self.tabs.setCurrentIndex(index)
 
     def detach_view(self, view: QWebEngineView) -> None:
-        """Saca una vista de la barra sin destruirla (para llevarla a otra ventana)."""
+        """Take a view out of the tab bar without destroying it (to move it to another window)."""
         index = self.tabs.indexOf(view)
         if index >= 0:
             self._leave_fullscreen(view.page())
-            view.page().tab_label = None  # Qt destruye los botones de la pestaña al quitarla
+            view.page().tab_label = None  # Qt destroys the tab's buttons when it is removed
             self.tabs.removeTab(index)
 
     def adopt_view(self, view: QWebEngineView) -> None:
@@ -622,15 +625,15 @@ class MainWindow(QMainWindow):
                 other.page().last_unfocused = now
         view = self.current_view()
         if view:
-            view.page().last_unfocused = 0  # 0: a la vista
+            view.page().last_unfocused = 0  # 0: visible
             if view.page().pending_url:
-                # Las pestañas restauradas se cargan recién al mostrarlas.
+                # Restored tabs are only loaded once they are shown.
                 url, view.page().pending_url = view.page().pending_url, None
                 view.setUrl(QUrl(url))
         self._update_window_title()
 
     def restore_tabs(self, entries: list[dict]) -> None:
-        """Recrea las pestañas de la sesión anterior sin cargarlas todavía."""
+        """Recreate the tabs of the previous session without loading them yet."""
         for entry in entries:
             url = entry["url"]
             view = self._add_tab(EDITOR, background=True)
@@ -641,7 +644,7 @@ class MainWindow(QMainWindow):
             self._set_title(view, entry.get("title") or "Canva")
 
     def session_state(self) -> dict:
-        """Pestañas abiertas y tamaño de la ventana, para guardarlos al salir."""
+        """Open tabs and window size, to be saved on exit."""
         tabs = []
         for view in self.views():
             page = view.page()
@@ -669,7 +672,7 @@ class MainWindow(QMainWindow):
         return self.tabs.currentWidget()
 
     def open_url(self, url: str, background: bool = False) -> QWebEngineView:
-        """Abre una URL de Canva: enfoca la pestaña del diseño si ya existe, o crea una."""
+        """Open a Canva URL: focus the design's tab if it already exists, or create one."""
         existing = self.group.find_design(rules.dedupe_id(url))
         if existing:
             self.group.focus(*existing)
@@ -679,7 +682,7 @@ class MainWindow(QMainWindow):
         return view
 
     def open_link(self, url: str) -> None:
-        """Abre un enlace llegado desde fuera: los diseños en su pestaña, el resto en Inicio."""
+        """Open a link that came from outside: designs in their own tab, everything else in Home."""
         if rules.design_id(url) or "/design" in rules.redact(url) or self.home_view is None:
             self.open_url(url)
         else:
@@ -687,20 +690,20 @@ class MainWindow(QMainWindow):
             self.tabs.setCurrentWidget(self.home_view)
 
     def bring_to_front(self, activation_token: str = "") -> None:
-        """Muestra y enfoca la ventana; en Wayland usa el token de quien la pidió."""
+        """Show and focus the window; on Wayland it uses the token of whoever requested it."""
         if activation_token:
             os.environ["XDG_ACTIVATION_TOKEN"] = activation_token
         if self.isMinimized():
-            # Solo se quita «minimizada»: showNormal() también desharía «maximizada».
+            # Only the minimized state is cleared: showNormal() would also undo the maximized one.
             self.setWindowState(self.windowState() & ~Qt.WindowState.WindowMinimized)
         self.show()
         self.raise_()
         self.activateWindow()
 
-    # --- cerrar pestañas ------------------------------------------------------
+    # --- closing tabs ---------------------------------------------------------
 
     def close_tab(self, index: int, force: bool = False) -> None:
-        """Cierra una pestaña; si la página tiene cambios sin guardar, Chromium pregunta antes."""
+        """Close a tab; if the page has unsaved changes, Chromium asks first."""
         view = self.tabs.widget(index)
         if view is None or view.page().role == HOME:
             return
@@ -717,19 +720,19 @@ class MainWindow(QMainWindow):
         if page.closing:
             return
         if page.close_timed_out:
-            # La vez anterior la página no respondió: insistir la cierra sin esperarla.
+            # Last time the page did not answer: trying again closes it without waiting.
             self._remove_view(view)
             return
         page.closing = True
         page.close_cancelled = False
         page.close_request += 1
         request = page.close_request
-        # Pide el cierre a la página: si acepta, llega windowCloseRequested y se quita la pestaña.
+        # Ask the page to close: if it agrees, windowCloseRequested arrives and the tab is removed.
         page.triggerAction(QWebEnginePage.WebAction.RequestClose)
         QTimer.singleShot(CLOSE_TIMEOUT_MS, self.group, lambda: self.group.close_timeout(view, request))
 
     def show_page(self, page) -> None:
-        """Pone a la vista la pestaña de `page` y trae la ventana al frente."""
+        """Bring the tab of `page` into view and raise the window."""
         for view in self.views():
             if view.page() is page:
                 self.tabs.setCurrentWidget(view)
@@ -766,7 +769,7 @@ class MainWindow(QMainWindow):
             self._close_view(view)
 
     def discard_page(self, page: WebPage) -> None:
-        """Cierra una pestaña recién creada que resultó no ser de Canva."""
+        """Close a newly created tab that turned out not to be a Canva page."""
         for view in self.views():
             if view.page() is page:
                 index = self.tabs.indexOf(view)
@@ -781,14 +784,14 @@ class MainWindow(QMainWindow):
         if self.closed_urls:
             self.open_url(self.closed_urls.pop())
 
-    # --- estado de las páginas ------------------------------------------------
+    # --- page state -----------------------------------------------------------
 
     def _on_title_changed(self, view: QWebEngineView, title: str) -> None:
         index = self.tabs.indexOf(view)
         if index < 0:
             return
-        # Mientras carga, Qt informa la URL como título y Canva pone «Redirecting…»;
-        # esos títulos provisionales se ignoran para que la pestaña no parpadee.
+        # While loading, Qt reports the URL as the title and Canva sets "Redirecting…";
+        # those provisional titles are ignored so the tab does not flicker.
         if view.page().role != HOME and not rules.is_provisional_title(title):
             self._set_title(view, title.strip())
         self._update_window_title()
@@ -801,7 +804,7 @@ class MainWindow(QMainWindow):
 
     def _on_icon_changed(self, view: QWebEngineView, icon) -> None:
         index = self.tabs.indexOf(view)
-        if index >= 0 and view.page().tab_label and not icon.isNull():  # Inicio conserva su icono de casa
+        if index >= 0 and view.page().tab_label and not icon.isNull():  # Home keeps its house icon
             view.page().tab_label.set_icon(icon)
 
     def _on_url_changed(self, view: QWebEngineView, url: QUrl) -> None:
@@ -814,8 +817,8 @@ class MainWindow(QMainWindow):
         if new_id and new_id != page.design_id and page.role == EDITOR:
             existing = self.group.find_design(new_id, exclude=view)
             if existing:
-                # El diseño ya estaba abierto: se enfoca esa pestaña y esta se descarta.
-                log.info("diseño ya abierto, se enfoca la pestaña existente")
+                # The design was already open: focus that tab and discard this one.
+                log.info("design already open, focusing the existing tab")
                 self.group.focus(*existing)
                 self.discard_page(page)
                 return
@@ -825,12 +828,12 @@ class MainWindow(QMainWindow):
         page = view.page()
         if page.tab_label:
             page.tab_label.set_loading(False)
-        view.setZoomFactor(self.group.zoom)  # Chromium puede olvidar el zoom al cambiar de sitio
+        view.setZoomFactor(self.group.zoom)  # Chromium may forget the zoom when changing sites
         if view is self.current_view():
             QTimer.singleShot(1500, self, self.capture_thumbnail)
 
     def _on_loading(self, view: QWebEngineView, info: QWebEngineLoadingInfo) -> None:
-        """Muestra el aviso de «sin conexión» o de error cuando la página no carga."""
+        """Show the offline or error notice when the page fails to load."""
         page = view.page()
         status = info.status()
         if status == QWebEngineLoadingInfo.LoadStatus.LoadSucceededStatus:
@@ -846,13 +849,13 @@ class MainWindow(QMainWindow):
         network = domain in (domains.ConnectionErrorDomain, domains.DnsErrorDomain, domains.CertificateErrorDomain)
         timeout = domain == domains.InternalErrorDomain and abs(code) in widgets._OFFLINE_CODES
         if abs(code) == widgets.ABORTED or not (network or timeout):
-            return  # navegaciones canceladas o bloqueadas por nuestras reglas: no son un fallo
+            return  # navigations cancelled or blocked by our rules: not a failure
         page = view.page()
         if page.overlay is None:
             page.overlay = widgets.OfflineOverlay(view)
             page.overlay.retry.connect(lambda: self._retry(view))
         offline = widgets.is_offline_error(domain, code) and domain != domains.CertificateErrorDomain
-        log.warning("la página no cargó (%s, código %s)", domain.name, code)
+        log.warning("page failed to load (%s, code %s)", domain.name, code)
         page.overlay.show_error(offline, code)
 
     def _retry(self, view: QWebEngineView) -> None:
@@ -866,16 +869,16 @@ class MainWindow(QMainWindow):
         title = view.page().title().strip() if view else ""
         self.setWindowTitle(f"{title} — {APP_TITLE}" if title and title != APP_TITLE else APP_TITLE)
 
-    # --- miniaturas y tarjeta al pasar el ratón -------------------------------
+    # --- thumbnails and hover card --------------------------------------------
 
     def _capture_on_enter(self) -> None:
-        # Al entrar el ratón en la barra; con límite, porque capturar un diseño pesado cuesta.
+        # When the mouse enters the tab bar; rate-limited, because capturing a heavy design is expensive.
         now = time.monotonic()
         if now - self._last_capture >= THUMBNAIL_MIN_INTERVAL:
             self.capture_thumbnail()
 
     def capture_thumbnail(self) -> None:
-        """Guarda una miniatura de la pestaña visible (las ocultas no se pueden capturar)."""
+        """Store a thumbnail of the visible tab (hidden ones cannot be captured)."""
         view = self.current_view()
         if view is None or not view.isVisible() or view.page().role == HOME:
             return
@@ -907,14 +910,14 @@ class MainWindow(QMainWindow):
         title = view.page().tab_title or APP_TITLE
         self.hover_card.show_for(title, view.page().thumbnail, anchor)
 
-    # --- ventanas nuevas ------------------------------------------------------
+    # --- new windows ----------------------------------------------------------
 
     def handle_new_window(self, source: WebPage, request: QWebEngineNewWindowRequest) -> None:
         url = request.requestedUrl().toString()
         destination = request.destination()
         is_dialog = destination == QWebEngineNewWindowRequest.DestinationType.InNewDialog
         decision = rules.POPUP if source.role == POPUP else rules.classify_new_window(url, is_dialog)
-        log.info("ventana nueva (%s) -> %s: %s", destination.name, decision, rules.redact(url))
+        log.info("new window (%s) -> %s: %s", destination.name, decision, rules.redact(url))
 
         if decision == rules.POPUP:
             popup = PopupWindow(self.profile, self)
@@ -936,13 +939,13 @@ class MainWindow(QMainWindow):
             open_external(url)
 
     def handle_desktop_handoff(self, page: WebPage) -> None:
-        """Salta la pantalla «Abriendo en la app para escritorio» recargando con el parámetro de Canva."""
+        """Skip the "Opening in the desktop app" screen by reloading with Canva's parameter."""
         target = rules.continue_in_browser(page.url().toString())
         if target:
-            log.info("traspaso a la app de escritorio omitido en %s", rules.redact(target))
+            log.info("desktop app handoff skipped for %s", rules.redact(target))
             page.setUrl(QUrl(target))
         else:
-            log.info("enlace canva:// ignorado")
+            log.info("canva:// link ignored")
 
     def forget_popup(self, popup: PopupWindow) -> None:
         if popup in self.popups:
@@ -958,12 +961,12 @@ class MainWindow(QMainWindow):
             return
         self.group.move_view(view, self.group.new_window())
 
-    # --- pantalla completa ----------------------------------------------------
+    # --- fullscreen -----------------------------------------------------------
 
     def handle_fullscreen(self, request, page: WebPage | None = None) -> None:
         current = self.current_view()
         if request.toggleOn():
-            # Solo la pestaña a la vista puede ocupar la pantalla: ni ventanas de login ni pestañas de fondo.
+            # Only the visible tab may take over the screen: neither login windows nor background tabs.
             if page is None or current is None or current.page() is not page:
                 request.reject()
                 return
@@ -985,7 +988,7 @@ class MainWindow(QMainWindow):
             self.showMaximized() if self._was_maximized else self.showNormal()
 
     def _leave_fullscreen(self, page: WebPage) -> None:
-        """Sale de pantalla completa si `page` era quien la tenía (se cambia, cierra o muda de pestaña)."""
+        """Leave fullscreen if `page` was the one holding it (the tab is switched, closed or moved)."""
         if page is None or page is not self._fullscreen_page:
             return
         self._fullscreen_page = None
@@ -993,17 +996,17 @@ class MainWindow(QMainWindow):
             page.triggerAction(QWebEnginePage.WebAction.ExitFullScreen)
         self._restore_from_fullscreen()
 
-    # --- barra superior -------------------------------------------------------
+    # --- top bar --------------------------------------------------------------
 
     def _build_chrome(self) -> None:
-        self.menu_button = chrome.chrome_button("dots", "Menú de la app", "menu", QSize(34, 20), icon_size=20)
-        # El menú se abre a mano: con setMenu() Qt reserva sitio para una flecha y descentra el icono.
+        self.menu_button = chrome.chrome_button("dots", tr("App menu"), "menu", QSize(34, 20), icon_size=20)
+        # The menu is opened by hand: with setMenu() Qt reserves room for an arrow and pushes the icon off centre.
         self.menu_button.clicked.connect(self.show_app_menu)
         self.left_corner = chrome.CornerBox([self.menu_button], margins=(11, chrome.TAB_TOP_MARGIN, 3, 0))
         self.tabs.setCornerWidget(self.left_corner, Qt.Corner.TopLeftCorner)
 
         self.plus_button = chrome.chrome_button(
-            "plus", "Nueva pestaña", "plus",
+            "plus", tr("New tab"), "plus",
             QSize(chrome.FIXED_TAB_WIDTH, chrome.BAR_HEIGHT - chrome.TAB_TOP_MARGIN), icon_size=16,
         )
         self.plus_button.setParent(self.tabs.bar)
@@ -1014,9 +1017,9 @@ class MainWindow(QMainWindow):
         self.right_corner = None
         if self.own_controls:
             size = QSize(46, chrome.BAR_HEIGHT)
-            minimize = chrome.chrome_button("minimize", "Minimizar", "window", size)
-            self.maximize_button = chrome.chrome_button("maximize", "Maximizar", "window", size)
-            close = chrome.chrome_button("close", "Cerrar", "close", size)
+            minimize = chrome.chrome_button("minimize", tr("Minimize"), "window", size)
+            self.maximize_button = chrome.chrome_button("maximize", tr("Maximize"), "window", size)
+            close = chrome.chrome_button("close", tr("Close"), "close", size)
             minimize.clicked.connect(self.showMinimized)
             self.maximize_button.clicked.connect(self.toggle_maximized)
             close.clicked.connect(self.close)
@@ -1025,10 +1028,10 @@ class MainWindow(QMainWindow):
             self.tabs.dragRequested.connect(self._start_move)
             self.tabs.maximizeToggled.connect(self.toggle_maximized)
             if self.frame_mode == decoration.FRAMELESS:
-                # Con decoración del tema, el propio borde del sistema permite redimensionar.
+                # With theme decoration, the system's own border already allows resizing.
                 self.grips = [chrome.EdgeGrip(edges, self) for edges in chrome.ALL_EDGES]
 
-    # --- menús ----------------------------------------------------------------
+    # --- menus ----------------------------------------------------------------
 
     def _page_action(self, action):
         def run():
@@ -1043,74 +1046,74 @@ class MainWindow(QMainWindow):
             self.tabs.setCurrentIndex((self.tabs.currentIndex() + delta) % self.tabs.count())
 
     def _select_tab(self, position: int) -> None:
-        """Ctrl+1…8 eligen esa pestaña; Ctrl+9, la última."""
+        """Ctrl+1…8 select that tab; Ctrl+9 selects the last one."""
         count = self.tabs.count()
         index = count - 1 if position == 9 else position - 1
         if 0 <= index < count:
             self.tabs.setCurrentIndex(index)
 
     def build_app_menu(self) -> QMenu:
-        """Menú «⋯»: acciones frecuentes arriba y un solo nivel de submenús.
+        """The "⋯" menu: frequent actions at the top and a single level of submenus.
 
-        Las preferencias no están aquí: viven todas en el diálogo de configuración.
+        Preferences are not here: they all live in the settings dialog.
         """
         menu = QMenu(self)
         current = self.current_view()
         actions = QWebEnginePage.WebAction
         if self.home_view is not None:
-            menu.addAction("Inicio\tAlt+Home", lambda: self.tabs.setCurrentWidget(self.home_view))
-        menu.addAction("Nueva pestaña…\tCtrl+T", self.show_new_tab_menu)
-        reopen = menu.addAction("Volver a abrir última pestaña cerrada\tCtrl+Shift+T", self.reopen_closed_tab)
+            menu.addAction(tr("Home") + "\tAlt+Home", lambda: self.tabs.setCurrentWidget(self.home_view))
+        menu.addAction(tr("New tab…") + "\tCtrl+T", self.show_new_tab_menu)
+        reopen = menu.addAction(tr("Reopen last closed tab") + "\tCtrl+Shift+T", self.reopen_closed_tab)
         reopen.setEnabled(bool(self.closed_urls))
-        menu.addAction("Volver a cargar la pestaña\tCtrl+R", self._page_action(actions.Reload))
+        menu.addAction(tr("Reload tab") + "\tCtrl+R", self._page_action(actions.Reload))
         menu.addSeparator()
 
-        # Escala en una fila, sin submenú: − 100 % +
-        zoom_row = widgets.ZoomRow("Escala", round(self.group.zoom * 100), menu)
+        # Scale on a single row, no submenu: − 100 % +
+        zoom_row = widgets.ZoomRow(tr("Scale"), round(self.group.zoom * 100), menu)
         zoom_row.stepped.connect(lambda direction: (self.zoom_by(direction), zoom_row.set_percent(round(self.group.zoom * 100))))
         zoom_row.reset.connect(lambda: (self.group.set_zoom(1.0), zoom_row.set_percent(100)))
         holder = QWidgetAction(menu)
         holder.setDefaultWidget(zoom_row)
         menu.addAction(holder)
-        menu.addAction("Abrir carpeta de descargas", self.open_download_dir)
+        menu.addAction(tr("Open downloads folder"), self.open_download_dir)
         menu.addSeparator()
 
-        edit = menu.addMenu("Editar")
+        edit = menu.addMenu(tr("Edit"))
         for label, action, keys in (
-            ("Deshacer", actions.Undo, "Ctrl+Z"),
-            ("Rehacer", actions.Redo, "Ctrl+Shift+Z"),
+            (tr("Undo"), actions.Undo, "Ctrl+Z"),
+            (tr("Redo"), actions.Redo, "Ctrl+Shift+Z"),
             (None, None, None),
-            ("Cortar", actions.Cut, "Ctrl+X"),
-            ("Copiar", actions.Copy, "Ctrl+C"),
-            ("Pegar", actions.Paste, "Ctrl+V"),
-            ("Pegar con el mismo estilo", actions.PasteAndMatchStyle, "Ctrl+Shift+V"),
-            ("Seleccionar todo", actions.SelectAll, "Ctrl+A"),
+            (tr("Cut"), actions.Cut, "Ctrl+X"),
+            (tr("Copy"), actions.Copy, "Ctrl+C"),
+            (tr("Paste"), actions.Paste, "Ctrl+V"),
+            (tr("Paste and match style"), actions.PasteAndMatchStyle, "Ctrl+Shift+V"),
+            (tr("Select all"), actions.SelectAll, "Ctrl+A"),
         ):
             if label is None:
                 edit.addSeparator()
                 continue
-            # El atajo solo se muestra: la propia página ya responde a esas teclas.
+            # The shortcut is only displayed: the page itself already responds to those keys.
             edit.addAction(f"{label}\t{keys}", self._page_action(action))
 
-        tab_menu = menu.addMenu("Pestaña")
-        tab_menu.addAction("Seleccionar pestaña siguiente\tCtrl+Tab", lambda: self._step_tab(1))
-        tab_menu.addAction("Seleccionar pestaña anterior\tCtrl+Shift+Tab", lambda: self._step_tab(-1))
+        tab_menu = menu.addMenu(tr("Tab"))
+        tab_menu.addAction(tr("Select next tab") + "\tCtrl+Tab", lambda: self._step_tab(1))
+        tab_menu.addAction(tr("Select previous tab") + "\tCtrl+Shift+Tab", lambda: self._step_tab(-1))
         tab_menu.addSeparator()
         self._fill_tab_actions(tab_menu, current)
         menu.addSeparator()
 
-        menu.addAction("Configuración…", self.show_settings)
-        help_menu = menu.addMenu("Ayuda")
-        help_menu.addAction("Ayuda de Canva", lambda: open_external(HELP_URL))
+        menu.addAction(tr("Settings…"), self.show_settings)
+        help_menu = menu.addMenu(tr("Help"))
+        help_menu.addAction(tr("Canva Help"), lambda: open_external(HELP_URL))
         if not self.profile.isOffTheRecord():
-            # En una sesión temporal no hay datos propios que restablecer.
-            help_menu.addAction("Restablecer los datos de la app…", self.confirm_reset)
+            # A temporary session has no data of its own to reset.
+            help_menu.addAction(tr("Reset app data…"), self.confirm_reset)
         help_menu.addSeparator()
-        help_menu.addAction("Acerca de Caspartú", self.show_about)
+        help_menu.addAction(tr("About Caspartú"), self.show_about)
         menu.addSeparator()
         if self.secondary:
-            menu.addAction("Cerrar ventana", self.close)
-        menu.addAction("Salir de Caspartú\tCtrl+Q", self.group.main.close)
+            menu.addAction(tr("Close window"), self.close)
+        menu.addAction(tr("Quit Caspartú") + "\tCtrl+Q", self.group.main.close)
         return menu
 
     def show_app_menu(self) -> None:
@@ -1120,27 +1123,29 @@ class MainWindow(QMainWindow):
         menu.deleteLater()
 
     def _fill_tab_actions(self, menu: QMenu, view: QWebEngineView | None) -> None:
-        """Acciones sobre una pestaña concreta (menú Pestaña y clic derecho en la barra)."""
+        """Actions on one specific tab (Tab menu and right-click on the tab bar)."""
         editors = [other for other in self.views() if other.page().role != HOME]
         is_editor = view is not None and view.page().role != HOME
         position = self.tabs.indexOf(view) if view is not None else -1
         right = [other for other in editors if self.tabs.indexOf(other) > position]
         others = [other for other in editors if other is not view]
         if view is not None:
-            menu.addAction("Volver a cargar la pestaña", view.reload)
-        reopen = menu.addAction("Volver a abrir última pestaña cerrada", self.reopen_closed_tab)
+            menu.addAction(tr("Reload tab"), view.reload)
+        reopen = menu.addAction(tr("Reopen last closed tab"), self.reopen_closed_tab)
         reopen.setEnabled(bool(self.closed_urls))
         menu.addSeparator()
-        menu.addAction("Cerrar pestaña", lambda: self._close_view(view)).setEnabled(is_editor)
-        menu.addAction("Cerrar otras pestañas", lambda: self.close_tabs(others)).setEnabled(bool(others))
-        menu.addAction("Cerrar pestañas a la derecha", lambda: self.close_tabs(right)).setEnabled(bool(right))
-        menu.addAction("Cerrar todas las pestañas", lambda: self.close_tabs(editors)).setEnabled(bool(editors))
+        menu.addAction(tr("Close tab"), lambda: self._close_view(view)).setEnabled(is_editor)
+        menu.addAction(tr("Close other tabs"), lambda: self.close_tabs(others)).setEnabled(bool(others))
+        menu.addAction(tr("Close tabs to the right"), lambda: self.close_tabs(right)).setEnabled(bool(right))
+        menu.addAction(tr("Close all tabs"), lambda: self.close_tabs(editors)).setEnabled(bool(editors))
         menu.addSeparator()
         if self.secondary:
-            move = menu.addAction("Mover pestaña a la ventana principal", lambda: self.group.move_view(view, self.group.main))
+            move = menu.addAction(
+                tr("Move tab to the main window"), lambda: self.group.move_view(view, self.group.main)
+            )
             move.setEnabled(is_editor)
         can_split = is_editor and not (self.secondary and self.tabs.count() <= 1)
-        menu.addAction("Mover pestaña a una ventana nueva", lambda: self.move_to_new_window(view)).setEnabled(can_split)
+        menu.addAction(tr("Move tab to a new window"), lambda: self.move_to_new_window(view)).setEnabled(can_split)
 
     def _show_tab_menu(self, index: int, position: QPoint) -> None:
         self.hover_card.hide()
@@ -1151,7 +1156,7 @@ class MainWindow(QMainWindow):
         menu.deleteLater()
 
     def show_new_tab_menu(self) -> None:
-        """Menú del botón «+»: pegar el enlace de un diseño o abrir una pestaña en Inicio."""
+        """Menu of the "+" button: paste a design link or open a tab on Home."""
         self.hover_card.hide()
         menu = QMenu(self)
         box = widgets.LinkBox(menu)
@@ -1159,7 +1164,7 @@ class MainWindow(QMainWindow):
         holder.setDefaultWidget(box)
         menu.addAction(holder)
         menu.addSeparator()
-        menu.addAction("Nueva pestaña en Inicio", self.new_tab)
+        menu.addAction(tr("New tab on Home"), self.new_tab)
 
         def open_design(url: str) -> None:
             menu.close()
@@ -1175,7 +1180,7 @@ class MainWindow(QMainWindow):
         menu.exec(self.plus_button.mapToGlobal(QPoint(0, self.plus_button.height() + 2)))
         menu.deleteLater()
 
-    # --- preferencias ---------------------------------------------------------
+    # --- preferences ----------------------------------------------------------
 
     def _set_preference(self, key: str, value) -> None:
         self.preferences[key] = value
@@ -1189,18 +1194,18 @@ class MainWindow(QMainWindow):
         box.setIcon(QMessageBox.Icon.Information)
         box.setWindowTitle(APP_TITLE)
         box.setText(text)
-        keeps = "" if self.profile.isOffTheRecord() else " Tus pestañas se conservan."
-        box.setInformativeText("El cambio se aplica al reiniciar Caspartú." + keeps)
-        now = box.addButton("Reiniciar ahora", QMessageBox.ButtonRole.AcceptRole)
-        box.addButton("Más tarde", QMessageBox.ButtonRole.RejectRole)
+        keeps = "" if self.profile.isOffTheRecord() else " " + tr("Your tabs will be kept.")
+        box.setInformativeText(tr("The change takes effect when Caspartú restarts.") + keeps)
+        now = box.addButton(tr("Restart now"), QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(tr("Later"), QMessageBox.ButtonRole.RejectRole)
         box.exec()
         if box.clickedButton() is now:
             self.group.restart_requested.emit()
 
-    # --- configuración --------------------------------------------------------
+    # --- settings -------------------------------------------------------------
 
     def settings_state(self) -> dict:
-        """Estado actual de todo lo que muestra el diálogo de configuración."""
+        """Current state of everything the settings dialog shows."""
         prefs = self.preferences
         return {
             "official_icon": icon.official_installed(),
@@ -1225,7 +1230,7 @@ class MainWindow(QMainWindow):
             self.apply_settings(before, dialog.values())
 
     def apply_settings(self, before: dict, chosen: dict) -> None:
-        """Aplica solo lo que cambió respecto a `before`."""
+        """Apply only what changed relative to `before`."""
         changed = {key for key, value in chosen.items() if before.get(key) != value}
         for key in ("download_dir", "ask_download_location", "spellcheck", "discard_inactive_tabs",
                     "disable_hardware_acceleration"):
@@ -1245,13 +1250,13 @@ class MainWindow(QMainWindow):
         restart = []
         if "theme_border" in changed and before.get("border_available"):
             if decoration.set_theme_integration(chosen["theme_border"]):
-                restart.append("el borde de la ventana")
+                restart.append(tr("the window border"))
             else:
-                self.statusBar().showMessage("No se pudo cambiar la configuración del tema de ventanas", 8000)
+                self.statusBar().showMessage(tr("Could not change the window theme settings"), 8000)
         if "disable_hardware_acceleration" in changed:
-            restart.append("la aceleración por hardware")
+            restart.append(tr("hardware acceleration"))
         if restart:
-            self._ask_restart("Cambió " + " y ".join(restart) + ".")
+            self._ask_restart(tr("You changed {items}.").format(items=tr(" and ").join(restart)))
 
     def _set_official_icon(self, enabled: bool) -> None:
         if enabled == icon.official_installed():
@@ -1259,21 +1264,23 @@ class MainWindow(QMainWindow):
         if not enabled:
             icon.remove_official()
             self._apply_app_icon()
-            self.statusBar().showMessage("Se volvió al icono propio de la app", 6000)
+            self.statusBar().showMessage(tr("Switched back to the app's own icon"), 6000)
             return
         fetcher = self.group.icon_fetcher
         if fetcher is None:
             fetcher = self.group.icon_fetcher = icon.OfficialIconFetcher(self.group)
             fetcher.finished.connect(self.group.main._on_official_icon)
-        self.statusBar().showMessage("Descargando el icono de Canva…", 6000)
+        self.statusBar().showMessage(tr("Downloading the Canva icon…"), 6000)
         fetcher.start()
 
     def _on_official_icon(self, ok: bool) -> None:
         if ok:
             self._apply_app_icon()
-            self.statusBar().showMessage("Icono de Canva instalado; el menú del sistema puede tardar en mostrarlo", 8000)
+            self.statusBar().showMessage(
+                tr("Canva icon installed; the system menu may take a while to show it"), 8000
+            )
         else:
-            self.statusBar().showMessage("No se pudo descargar el icono de Canva", 8000)
+            self.statusBar().showMessage(tr("Could not download the Canva icon"), 8000)
 
     def _apply_app_icon(self) -> None:
         root = icon.user_icon_root()
@@ -1286,13 +1293,15 @@ class MainWindow(QMainWindow):
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Icon.Warning)
         box.setWindowTitle(APP_TITLE)
-        box.setText("¿Restablecer los datos de la app?")
+        box.setText(tr("Reset app data?"))
         box.setInformativeText(
-            "Se cerrará tu sesión de Canva y se borrarán la caché, las pestañas guardadas y las "
-            "preferencias de esta app. Tus diseños en Canva no se tocan."
+            tr(
+                "You will be signed out of Canva, and the cache, saved tabs and preferences of "
+                "this app will be deleted. Your designs in Canva are not affected."
+            )
         )
-        reset = box.addButton("Restablecer y reiniciar", QMessageBox.ButtonRole.DestructiveRole)
-        box.addButton("Cancelar", QMessageBox.ButtonRole.RejectRole)
+        reset = box.addButton(tr("Reset and restart"), QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton(tr("Cancel"), QMessageBox.ButtonRole.RejectRole)
         box.exec()
         if box.clickedButton() is reset:
             self.group.reset_requested.emit()
@@ -1300,19 +1309,21 @@ class MainWindow(QMainWindow):
     def show_about(self) -> None:
         QMessageBox.about(
             self,
-            "Acerca de Caspartú",
+            tr("About Caspartú"),
             f"<b>Caspartú</b> {__version__}<br>"
-            "Cliente no oficial de canva.com hecho con Python, PySide6 y Qt WebEngine.<br><br>"
-            "No está afiliada a Canva ni respaldada por Canva.<br><br>"
-            '<a href="https://github.com/noquierouser/caspartu">github.com/noquierouser/caspartu</a>',
+            + tr("Unofficial client for canva.com built with Python, PySide6 and Qt WebEngine.")
+            + "<br><br>"
+            + tr("It is not affiliated with or endorsed by Canva.")
+            + "<br><br>"
+            + '<a href="https://github.com/noquierouser/caspartu">github.com/noquierouser/caspartu</a>',
         )
 
-    # --- descargas ------------------------------------------------------------
+    # --- downloads ------------------------------------------------------------
 
     def open_download_dir(self) -> None:
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(settings.download_dir(self.preferences))))
 
-    # --- ventana --------------------------------------------------------------
+    # --- window ---------------------------------------------------------------
 
     def _place_plus_button(self) -> None:
         bar = self.tabs.bar
@@ -1363,7 +1374,7 @@ class MainWindow(QMainWindow):
         if event.type() == QEvent.Type.WindowStateChange and self.own_controls:
             maximized = self.isMaximized()
             self.maximize_button.setIcon(chrome.ui_icon("restore" if maximized else "maximize"))
-            self.maximize_button.setToolTip("Restaurar" if maximized else "Maximizar")
+            self.maximize_button.setToolTip(tr("Restore") if maximized else tr("Maximize"))
             self._update_grips()
 
     def _install_shortcuts(self) -> None:
@@ -1397,27 +1408,27 @@ class MainWindow(QMainWindow):
             shortcut = QShortcut(QKeySequence(keys), self)
             shortcut.activated.connect(handler)
 
-    # --- cierre ---------------------------------------------------------------
+    # --- closing --------------------------------------------------------------
 
     def closeEvent(self, event):
         closing = list(self.group.windows) if self is self.group.main else [self]
         if not self._close_approved and not getattr(self, "_disposed", False):
-            # Antes de cerrar, las pestañas pueden avisar de cambios sin guardar.
+            # Before closing, tabs get a chance to warn about unsaved changes.
             if not self.group.ask_to_close(closing, self._approved_close):
                 event.ignore()
                 return
         for popup in list(self.popups):
             popup.close()
         if self is self.group.main:
-            # La sesión se toma ahora, con todas las ventanas aún abiertas.
+            # The session is captured now, while every window is still open.
             self.group.final_state = self.group.session_state()
-            # Cerrar la ventana principal cierra las demás, como en la app oficial.
+            # Closing the main window closes the others, as in the official app.
             for window in list(self.group.windows):
                 if window is not self:
                     window._close_approved = True
                     window.close()
         elif not getattr(self, "_disposed", False):
-            # Una ventana secundaria que se cierra devuelve sus pestañas al historial de cerradas.
+            # A secondary window that closes hands its tabs back to the closed-tabs history.
             for view in self.views():
                 url = view.page().pending_url or view.url().toString()
                 if rules.is_canva(url):
@@ -1427,7 +1438,7 @@ class MainWindow(QMainWindow):
         super().closeEvent(event)
 
     def dispose_pages(self) -> None:
-        """Destruye todas las páginas; debe llamarse antes de destruir el perfil."""
+        """Destroy all pages; must be called before the profile is destroyed."""
         if getattr(self, "_disposed", False):
             return
         self._disposed = True

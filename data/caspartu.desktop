@@ -1,13 +1,16 @@
 [Desktop Entry]
 Type=Application
 Name=Caspartú
-GenericName=Cliente de Canva
-Comment=Cliente no oficial de Canva con pestañas y cuentagotas
+GenericName=Canva client
+GenericName[es]=Cliente de Canva
+Comment=Unofficial Canva client with tabs and an eyedropper
+Comment[es]=Cliente no oficial de Canva con pestañas y cuentagotas
 Exec=caspartu %u
 Icon=caspartu
 Terminal=false
 Categories=Graphics;2DGraphics;
-Keywords=canva;diseño;design;caspartu;
+Keywords=canva;design;caspartu;
+Keywords[es]=canva;diseño;design;caspartu;
 MimeType=x-scheme-handler/canva;
 StartupNotify=true
 StartupWMClass=caspartu

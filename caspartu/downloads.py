@@ -1,4 +1,4 @@
-"""Descargas: a la carpeta elegida, sin sobrescribir, con aviso y acciones."""
+"""Downloads: saved to the chosen folder, never overwriting, with a notification and actions."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from PySide6.QtWebEngineCore import QWebEngineDownloadRequest
 from PySide6.QtWidgets import QFileDialog
 
 from . import settings
+from .i18n import tr
 
 log = logging.getLogger("caspartu.downloads")
 
@@ -20,7 +21,7 @@ SHOW_IN_FOLDER = "folder"
 
 
 def unique_name(folder: Path, name: str, taken=()) -> str:
-    """Devuelve `name`, o `nombre (1).ext`, `nombre (2).ext`… si ya existe o está en `taken`."""
+    """Return `name`, or `name (1).ext`, `name (2).ext`… if it already exists or is in `taken`."""
     candidate = Path(name)
     stem, suffix = candidate.stem, candidate.suffix
     counter = 1
@@ -31,7 +32,7 @@ def unique_name(folder: Path, name: str, taken=()) -> str:
 
 
 def show_in_folder(path: Path) -> None:
-    """Abre el gestor de archivos con el archivo seleccionado; si no puede, abre la carpeta."""
+    """Open the file manager with the file selected; if that fails, open the folder."""
     try:
         from gi.repository import Gio, GLib
 
@@ -48,8 +49,8 @@ def show_in_folder(path: Path) -> None:
             None,
         )
         return
-    except Exception as error:  # sin PyGObject, sin gestor compatible, etc.
-        log.debug("ShowItems no disponible: %s", error)
+    except Exception as error:  # no PyGObject, no compatible file manager, etc.
+        log.debug("ShowItems unavailable: %s", error)
     QDesktopServices.openUrl(QUrl.fromLocalFile(str(path.parent)))
 
 
@@ -58,7 +59,7 @@ def open_file(path: Path) -> None:
 
 
 class Notifier(QObject):
-    """Notificaciones del escritorio mediante notify-send, con botones opcionales."""
+    """Desktop notifications through notify-send, with optional buttons."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -66,7 +67,7 @@ class Notifier(QObject):
         self._running: list[QProcess] = []
 
     def notify(self, summary: str, body: str, icon: str = "folder-download", actions=None, on_action=None) -> None:
-        """`actions` es una lista de (id, texto); `on_action(id)` se llama si el usuario pulsa uno."""
+        """`actions` is a list of (id, label); `on_action(id)` is called if the user presses one."""
         if not self._tool:
             return
         arguments = ["--app-name=Canva", f"--icon={icon}"]
@@ -85,8 +86,8 @@ class Notifier(QObject):
                 on_action(chosen)
 
         process.finished.connect(finished)
-        process.errorOccurred.connect(lambda error: log.warning("no se pudo mostrar la notificación: %s", error))
-        # Con botones, notify-send espera a que la notificación se cierre y escribe el elegido.
+        process.errorOccurred.connect(lambda error: log.warning("could not show the notification: %s", error))
+        # With buttons, notify-send waits until the notification closes and prints the chosen one.
         process.start(self._tool, arguments)
 
     def shutdown(self) -> None:
@@ -104,33 +105,33 @@ class DownloadManager:
         self._preferences = preferences
         self._window = parent_window
         self._active: list[QWebEngineDownloadRequest] = []
-        self._targets: dict[int, Path] = {}  # destinos de las descargas en curso
+        self._targets: dict[int, Path] = {}  # targets of the downloads in progress
 
     def _target(self, suggested: str) -> Path | None:
         folder = settings.download_dir(self._preferences)
         folder.mkdir(parents=True, exist_ok=True)
         if self._preferences.get("ask_download_location"):
-            chosen, _ = QFileDialog.getSaveFileName(self._window, "Guardar descarga", str(folder / suggested))
+            chosen, _ = QFileDialog.getSaveFileName(self._window, tr("Save download"), str(folder / suggested))
             if not chosen:
                 return None
-            return Path(chosen)  # el diálogo ya preguntó si se sobrescribe
-        # También se evitan los nombres de descargas en curso, cuyo archivo aún no existe.
+            return Path(chosen)  # the dialog already asked whether to overwrite
+        # Names of downloads in progress are avoided too, since their file does not exist yet.
         taken = {path.name for path in self._targets.values() if path.parent == folder}
         return folder / unique_name(folder, suggested, taken)
 
     def handle(self, download: QWebEngineDownloadRequest) -> None:
-        suggested = Path(download.downloadFileName()).name or "descarga"
+        suggested = Path(download.downloadFileName()).name or tr("download")
         try:
             target = self._target(suggested)
         except OSError as error:
             download.cancel()
-            log.warning("no se puede guardar la descarga: %s", error)
-            self._status(f"No se puede guardar {suggested}: {error.strerror or error}")
-            self._notifier.notify("Falló la descarga", f"{suggested}: {error.strerror or error}", icon="dialog-error")
+            log.warning("cannot save the download: %s", error)
+            self._status(tr("Cannot save {name}: {error}").format(name=suggested, error=error.strerror or error))
+            self._notifier.notify(tr("Download failed"), f"{suggested}: {error.strerror or error}", icon="dialog-error")
             return
         if target is None:
             download.cancel()
-            log.info("descarga cancelada por el usuario: %s", suggested)
+            log.info("download cancelled by the user: %s", suggested)
             return
         download.setDownloadDirectory(str(target.parent))
         download.setDownloadFileName(target.name)
@@ -138,8 +139,8 @@ class DownloadManager:
         self._targets[id(download)] = target
         download.isFinishedChanged.connect(lambda: self._finished(download, target))
         download.accept()
-        log.info("descarga iniciada: %s", target.name)
-        self._status(f"Descargando {target.name}…")
+        log.info("download started: %s", target.name)
+        self._status(tr("Downloading {name}…").format(name=target.name))
 
     def _on_action(self, action: str, path: Path) -> None:
         if action == SHOW_IN_FOLDER:
@@ -153,19 +154,19 @@ class DownloadManager:
         self._targets.pop(id(download), None)
         state = download.state()
         if state == QWebEngineDownloadRequest.DownloadState.DownloadCompleted:
-            log.info("descarga completa: %s", path.name)
-            self._status(f"Descargado en {path}")
+            log.info("download complete: %s", path.name)
+            self._status(tr("Downloaded to {path}").format(path=path))
             self._notifier.notify(
-                "Descarga completa",
+                tr("Download complete"),
                 f"{path.name}\n{path.parent}",
-                actions=[(SHOW_IN_FOLDER, "Mostrar en carpeta"), (OPEN_FILE, "Abrir")],
+                actions=[(SHOW_IN_FOLDER, tr("Show in folder")), (OPEN_FILE, tr("Open"))],
                 on_action=lambda action: self._on_action(action, path),
             )
         elif state == QWebEngineDownloadRequest.DownloadState.DownloadCancelled:
-            log.info("descarga cancelada: %s", path.name)
-            self._status(f"Descarga cancelada: {path.name}")
+            log.info("download cancelled: %s", path.name)
+            self._status(tr("Download cancelled: {name}").format(name=path.name))
         else:
             reason = download.interruptReasonString()
-            log.warning("descarga fallida: %s (%s)", path.name, reason)
-            self._status(f"Falló la descarga de {path.name}: {reason}")
-            self._notifier.notify("Falló la descarga", f"{path.name}: {reason}", icon="dialog-error")
+            log.warning("download failed: %s (%s)", path.name, reason)
+            self._status(tr("Download of {name} failed: {reason}").format(name=path.name, reason=reason))
+            self._notifier.notify(tr("Download failed"), f"{path.name}: {reason}", icon="dialog-error")

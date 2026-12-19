@@ -1,4 +1,4 @@
-"""Guarda y restaura las pestañas abiertas y el tamaño de la ventana."""
+"""Save and restore the open tabs and the window size."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ def session_path() -> Path:
 
 
 def clean(data) -> dict:
-    """Deja solo lo que es seguro restaurar: pestañas de canva.com y un tamaño razonable."""
+    """Keep only what is safe to restore: canva.com tabs and a reasonable size."""
     result: dict = {"tabs": [], "window": {}}
     if not isinstance(data, dict):
         return result
@@ -47,7 +47,7 @@ def load(path: Path | None = None) -> dict:
     except FileNotFoundError:
         return clean(None)
     except (OSError, ValueError) as error:
-        log.warning("no se pudo leer la sesión guardada: %s", error)
+        log.warning("could not read the saved session: %s", error)
         return clean(None)
 
 
@@ -61,4 +61,4 @@ def save(data: dict, path: Path | None = None) -> None:
             json.dump(clean(data), handle, ensure_ascii=False, indent=1)
         os.replace(temporary, path)
     except OSError as error:
-        log.warning("no se pudo guardar la sesión: %s", error)
+        log.warning("could not save the session: %s", error)

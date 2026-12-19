@@ -1,28 +1,31 @@
 # Caspartú
 
-Cliente **no oficial** de Canva para Linux, hecho con Python, PySide6 y Qt WebEngine.
-Abre Canva en una ventana propia y añade lo que la versión web no ofrece en Linux:
+An **unofficial** Canva client for Linux, built with Python, PySide6 and Qt WebEngine.
+It opens Canva in its own window and adds what the web version lacks on Linux:
 
-- Pestañas, como la app de escritorio oficial, con restauración de sesión.
-- Cuentagotas, mediante el portal de escritorio (funciona en Wayland).
-- Enlaces `canva://` y una sola instancia de la app.
-- Descargas con aviso, notificaciones, corrector ortográfico y aviso de «sin conexión».
+- Tabs, like the official desktop app, with session restore.
+- An eyedropper, through the desktop portal (works on Wayland).
+- `canva://` links and a single running instance.
+- Download notifications, web notifications, spell checking and an offline notice.
+- Security keys and passkeys (WebAuthn).
 
-El nombre viene de *passe-partout*: el cartón que enmarca una obra sin ser la obra.
+The interface is available in English and Spanish, following the system language.
 
-Este proyecto no está afiliado a Canva ni respaldado por Canva. «Canva» y su logotipo son
-marcas de Canva Pty Ltd. No incluye código ni recursos de Canva.
+The name comes from *passe-partout*: the mat that frames an artwork without being the artwork.
 
-## Requisitos
+This project is not affiliated with or endorsed by Canva. "Canva" and its logo are trademarks
+of Canva Pty Ltd. No Canva code or assets are included.
 
-- Python 3.10 o posterior.
-- PySide6 con Qt WebEngine (`python3-pyside6` en Fedora y EPEL).
-- Opcionales: PyGObject (`python3-gobject`) y `xdg-desktop-portal` para el cuentagotas;
-  `libnotify` para las notificaciones.
+## Requirements
 
-## Instalación
+- Python 3.10 or later.
+- PySide6 with Qt WebEngine (`python3-pyside6` on Fedora and EPEL), Qt 6.7 or later.
+- Optional: PyGObject (`python3-gobject`) and `xdg-desktop-portal` for the eyedropper;
+  `libnotify` for notifications.
 
-### RPM (Fedora, EL10 con EPEL)
+## Installing
+
+### RPM (Fedora, EL10 with EPEL)
 
 ```sh
 git archive --format=tar.gz --prefix=caspartu-0.1.0/ -o caspartu-0.1.0.tar.gz HEAD
@@ -30,37 +33,43 @@ mock -r fedora-45-x86_64 --spec caspartu.spec --sources . --resultdir rpmbuild
 sudo dnf install rpmbuild/caspartu-0.1.0-1.*.noarch.rpm
 ```
 
-### Para el usuario actual, sin RPM
+### For the current user, without an RPM
 
 ```sh
-scripts/install.sh      # instala en ~/.local, sin sudo
-scripts/uninstall.sh    # lo quita; con --purge borra también la sesión
+scripts/install.sh      # installs into ~/.local, no sudo
+scripts/uninstall.sh    # removes it; --purge also deletes the saved session
 ```
 
-### Sin instalar
+### Without installing
 
 ```sh
 python3 -m caspartu
 ```
 
-## El icono
+## The icon
 
-El paquete trae un icono propio. El icono oficial de Canva no se puede redistribuir, así
-que cada usuario puede descargarlo desde canva.com a su carpeta de iconos
-(`~/.local/share/icons`) con la opción `⋯ ▸ Configuración… ▸ Usar el icono oficial de Canva`.
+The package ships its own icon. Canva's official icon cannot be redistributed, so each user
+can download it from canva.com into their own icon folder (`~/.local/share/icons`) with
+`⋯ ▸ Settings… ▸ Use the official Canva icon`.
 
-La «C» del icono propio procede de la fuente [Kaushan Script](https://fonts.google.com/specimen/Kaushan+Script)
-(SIL Open Font License 1.1), convertida a trazado.
+The "C" in the bundled icon comes from the [Kaushan Script](https://fonts.google.com/specimen/Kaushan+Script)
+typeface (SIL Open Font License 1.1), converted to outlines.
 
-## Pruebas
+## Translations
+
+Source strings are in English. A translation is a JSON file in `caspartu/locale/` that maps
+each English string to its translation; see `es.json`. Missing entries fall back to English.
+
+## Tests
 
 ```sh
 python3 -m unittest discover -s tests
 QT_QPA_PLATFORM=offscreen python3 tests/smoke_window.py
 QT_QPA_PLATFORM=offscreen python3 tests/smoke_tabs.py
+QT_QPA_PLATFORM=offscreen python3 tests/smoke_webauth.py
 ```
 
-## Autoría y licencia
+## Author and license
 
-Hecho por Valentina González Luengo ([noquierouser](https://github.com/noquierouser)).
-Licencia MIT; ver [LICENSE](LICENSE).
+Made by Valentina González Luengo ([noquierouser](https://github.com/noquierouser)).
+MIT licensed; see [LICENSE](LICENSE).

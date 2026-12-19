@@ -14,7 +14,7 @@ class SessionFile(unittest.TestCase):
             session.save(
                 {
                     "tabs": [
-                        {"url": "https://www.canva.com/design/DAHXPnY4EzU/x/edit", "title": "Mi diseño"},
+                        {"url": "https://www.canva.com/design/DAHXPnY4EzU/x/edit", "title": "My design"},
                         {"url": "https://example.com/", "title": "ajeno"},
                         {"url": "file:///etc/passwd", "title": "malo"},
                         "basura",
@@ -25,7 +25,7 @@ class SessionFile(unittest.TestCase):
             )
             self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
             loaded = session.load(path)
-            self.assertEqual(loaded["tabs"], [{"url": "https://www.canva.com/design/DAHXPnY4EzU/x/edit", "title": "Mi diseño"}])
+            self.assertEqual(loaded["tabs"], [{"url": "https://www.canva.com/design/DAHXPnY4EzU/x/edit", "title": "My design"}])
             self.assertEqual(loaded["window"], {"width": 1200, "height": 800, "maximized": True})
 
     def test_missing_or_broken_file_gives_empty_session(self):

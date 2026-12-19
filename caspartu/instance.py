@@ -1,4 +1,4 @@
-"""Instancia única: la segunda ejecución entrega su enlace a la primera y termina."""
+"""Single instance: a second launch hands its link to the first one and exits."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from PySide6.QtNetwork import QLocalServer, QLocalSocket
 log = logging.getLogger("caspartu.instance")
 
 def _server_name() -> str:
-    """Socket en la carpeta privada del usuario; en /tmp otro usuario podría suplantarlo."""
+    """Socket in the user's private runtime folder; in /tmp another user could impersonate it."""
     runtime = os.environ.get("XDG_RUNTIME_DIR", "")
     if runtime and os.path.isdir(runtime) and os.access(runtime, os.W_OK):
         return os.path.join(runtime, "caspartu.sock")
@@ -24,7 +24,7 @@ MAX_MESSAGE_BYTES = 8192
 
 
 def send_to_running(message: dict, name: str = SERVER_NAME) -> bool:
-    """Entrega `message` a la instancia en ejecución. Devuelve False si no hay ninguna."""
+    """Deliver `message` to the running instance. Returns False if there is none."""
     socket = QLocalSocket()
     socket.connectToServer(name)
     if not socket.waitForConnected(500):
@@ -36,7 +36,7 @@ def send_to_running(message: dict, name: str = SERVER_NAME) -> bool:
 
 
 class InstanceServer(QObject):
-    """Escucha en un socket local, accesible solo para el usuario."""
+    """Listen on a local socket that only the user can access."""
 
     message = Signal(dict)
 
@@ -45,11 +45,11 @@ class InstanceServer(QObject):
         self._server = QLocalServer(self)
         self._server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
         if not self._server.listen(name):
-            # Solo si no se pudo escuchar se limpia el socket de una ejecución que terminó mal;
-            # quitarlo siempre dejaría sin socket a una instancia que arrancó a la vez.
+            # The socket left by a run that ended badly is cleaned up only if listening failed;
+            # always removing it would leave an instance that started at the same time without one.
             QLocalServer.removeServer(name)
         if not self._server.isListening() and not self._server.listen(name):
-            log.warning("no se pudo abrir el socket de instancia única: %s", self._server.errorString())
+            log.warning("could not open the single-instance socket: %s", self._server.errorString())
         self._server.newConnection.connect(self._on_connection)
 
     def _on_connection(self) -> None:
@@ -66,7 +66,7 @@ class InstanceServer(QObject):
         try:
             data = json.loads(raw.decode("utf-8"))
         except (ValueError, UnicodeDecodeError):
-            log.warning("mensaje de instancia ilegible, se ignora")
+            log.warning("unreadable instance message, ignoring it")
             return
         if isinstance(data, dict):
             self.message.emit(data)

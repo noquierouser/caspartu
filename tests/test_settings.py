@@ -21,8 +21,8 @@ class Settings(unittest.TestCase):
             self.assertEqual(path.stat().st_mode & 0o777, 0o600)
 
     def test_relative_or_invalid_folder_is_ignored(self):
-        self.assertEqual(settings.clean({"download_dir": "relativa/x"})["download_dir"], "")
-        self.assertEqual(settings.clean({"download_dir": 5, "ask_download_location": "sí"}), settings.DEFAULTS)
+        self.assertEqual(settings.clean({"download_dir": "relative/x"})["download_dir"], "")
+        self.assertEqual(settings.clean({"download_dir": 5, "ask_download_location": "yes"}), settings.DEFAULTS)
 
     def test_download_dir_uses_configured_folder_or_falls_back(self):
         with tempfile.TemporaryDirectory() as raw:
@@ -30,7 +30,7 @@ class Settings(unittest.TestCase):
             self.assertEqual(settings.download_dir({"download_dir": str(target)}), target)
             self.assertTrue(target.is_dir())
         self.assertEqual(settings.download_dir({"download_dir": ""}), settings.system_download_dir())
-        self.assertEqual(settings.download_dir({"download_dir": "/proc/no-se-puede"}), settings.system_download_dir())
+        self.assertEqual(settings.download_dir({"download_dir": "/proc/not-allowed"}), settings.system_download_dir())
 
 
     def test_zoom_steps(self):

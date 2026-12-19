@@ -1,4 +1,4 @@
-"""Barra superior propia: degradado, pestañas integradas y botones de ventana."""
+"""Custom top bar: gradient, built-in tabs and window buttons."""
 
 from __future__ import annotations
 
@@ -16,31 +16,31 @@ GRADIENT_END = "#7d2ae8"
 BAR_HEIGHT = 40
 GRIP = 5
 
-# Medidas y colores tomados como referencia de la hoja de estilos de la app oficial
-# (modo «classic»): son datos de diseño, el código es propio.
-BAR_SHADE_ACTIVE = (0x2B, 0x35, 0x4A, 0x4D)  # velo sobre el degradado, ventana activa
-BAR_SHADE_INACTIVE = (0x24, 0x2C, 0x3D, 0x66)  # ventana sin foco
-TEXT_ACTIVE = (255, 255, 255, 0xE5)  # título de la pestaña activa
-TEXT_DIM = (255, 255, 255, 0x80)  # resto de pestañas, o ventana sin foco
+# Sizes and colours taken as a reference from the official app's style sheet
+# ("classic" mode): they are design data, the code is our own.
+BAR_SHADE_ACTIVE = (0x2B, 0x35, 0x4A, 0x4D)  # shade over the gradient, active window
+BAR_SHADE_INACTIVE = (0x24, 0x2C, 0x3D, 0x66)  # unfocused window
+TEXT_ACTIVE = (255, 255, 255, 0xE5)  # title of the active tab
+TEXT_DIM = (255, 255, 255, 0x80)  # other tabs, or unfocused window
 HOVER_FILL = (255, 255, 255, 0x12)
 SEPARATOR = (255, 255, 255, 0x26)
 
-TAB_TOP_MARGIN = 6  # las pestañas miden 34 px dentro de una barra de 40
+TAB_TOP_MARGIN = 6  # tabs are 34 px tall inside a 40 px bar
 TAB_RADIUS = 8
 TAB_MAX_WIDTH = 195
-FIXED_TAB_WIDTH = 48  # Inicio y «+»; también el mínimo de la pestaña activa
-TAB_FLOOR = 28  # por debajo de esto Qt muestra flechas de desplazamiento
-COMPACT_BELOW = TAB_MAX_WIDTH // 3  # más estrecha que esto: solo icono, sin «×»
+FIXED_TAB_WIDTH = 48  # Home and "+"; also the minimum width of the active tab
+TAB_FLOOR = 28  # below this Qt shows scroll arrows
+COMPACT_BELOW = TAB_MAX_WIDTH // 3  # narrower than this: icon only, no "×"
 BAR_SIDE_PADDING = 8
-HOME_TAB_WIDTH = FIXED_TAB_WIDTH + BAR_SIDE_PADDING  # incluye el margen izquierdo de la fila
+HOME_TAB_WIDTH = FIXED_TAB_WIDTH + BAR_SIDE_PADDING  # includes the row's left margin
 PLUS_RESERVED = FIXED_TAB_WIDTH
-ICON_LEFT = 10  # el icono ocupa x = 10..26 y el título empieza en 36
+ICON_LEFT = 10  # the icon spans x = 10..26 and the title starts at 36
 ICON_GAP = 10
 TAB_CLOSE_SIZE = 20
 CLOSE_RESERVED = 28
 TITLE_PIXEL_SIZE = 12
 DETACH_DISTANCE = 40
-HOME_TAB = "home"  # dato de la pestaña de Inicio, que no se puede mover
+HOME_TAB = "home"  # data of the Home tab, which cannot be moved
 ICON_SIZE = 16
 
 STYLE = f"""
@@ -82,7 +82,7 @@ def chrome_button(
 
 
 def window_gradient(widget: QWidget) -> QLinearGradient:
-    """Degradado de Canva alineado con la ventana entera, en coordenadas de `widget`."""
+    """Canva gradient aligned with the whole window, in `widget` coordinates."""
     window = widget.window()
     origin = widget.mapTo(window, QPoint(0, 0))
     gradient = QLinearGradient(-origin.x(), 0, window.width() - origin.x(), 0)
@@ -92,17 +92,17 @@ def window_gradient(widget: QWidget) -> QLinearGradient:
 
 
 def close_icon() -> QIcon:
-    """«×» tenue que se aclara al pasar el ratón (QToolButton usa el modo Active)."""
+    """Dim "×" that brightens on hover (QToolButton uses the Active mode)."""
     icon = QIcon(str(UI / "tab-close.svg"))
     icon.addFile(str(UI / "tab-close-hover.svg"), QSize(), QIcon.Mode.Active)
     return icon
 
 
 class TabCloseButton(QToolButton):
-    """«×» de una pestaña.
+    """The "×" of a tab.
 
-    Ocupa todo el alto de la barra porque Qt lo centra en esos 40 px y lo recoloca en cada
-    arrastre; el icono se dibuja a la altura que indica la barra y solo esa zona responde.
+    It spans the full height of the bar because Qt centres it in those 40 px and moves it
+    on every drag; the icon is drawn at the height the bar dictates and only that area reacts.
     """
 
     def __init__(self, tooltip: str, parent=None):
@@ -143,7 +143,7 @@ class TabCloseButton(QToolButton):
 
 
 class IconSlot(QWidget):
-    """Hueco fijo de 16 px para el icono de la pestaña; mientras carga muestra un indicador giratorio."""
+    """Fixed 16 px slot for the tab icon; shows a spinner while the page loads."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -180,7 +180,7 @@ class IconSlot(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setOpacity(self._opacity)
-        if self._loading:  # indicador de 12 px, como el de la app oficial
+        if self._loading:  # 12 px spinner, like the official app's
             pen = QPen(QColor(255, 255, 255, 235), 1.6)
             pen.setCapStyle(Qt.PenCapStyle.RoundCap)
             painter.setPen(pen)
@@ -191,7 +191,7 @@ class IconSlot(QWidget):
 
 
 class ElidedLabel(QWidget):
-    """Texto de una línea, alineado a la izquierda y recortado con «…» si no cabe."""
+    """Single-line text, left-aligned and elided with "…" when it does not fit."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -220,26 +220,26 @@ class ElidedLabel(QWidget):
         painter.setPen(self._color)
         metrics = QFontMetricsF(self.font())
         elided = metrics.elidedText(self._text, Qt.TextElideMode.ElideRight, self.width())
-        # Se centra la altura de las mayúsculas, no la caja de la fuente: así el texto
-        # queda a la misma altura que el icono y el «×».
+        # The cap height is centred, not the font box: that way the text sits at the
+        # same height as the icon and the "×".
         baseline = (self.height() + metrics.capHeight()) / 2
         painter.drawText(QPointF(0, round(baseline)), elided)
         painter.end()
 
 
 class TabLabel(QWidget):
-    """Contenido de una pestaña: icono (o indicador de carga) y título, siempre en el mismo sitio."""
+    """Contents of a tab: icon (or loading spinner) and title, always in the same place."""
 
     def __init__(self, placeholder: QIcon, parent=None):
         super().__init__(parent)
-        # Los clics pasan a la barra, para seleccionar y arrastrar la pestaña.
+        # Clicks pass through to the bar, to select and drag the tab.
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self._placeholder = placeholder
         self.icon = IconSlot(self)
         self.icon.set_icon(placeholder)
         self.title = ElidedLabel(self)
         self._layout = QHBoxLayout(self)
-        # Los márgenes van aquí: Qt no aplica el padding de la hoja de estilos a este widget.
+        # Margins go here: Qt does not apply the style sheet padding to this widget.
         self._layout.setContentsMargins(ICON_LEFT, 0, 0, 0)
         self._layout.setSpacing(ICON_GAP)
         self._layout.addWidget(self.icon)
@@ -261,24 +261,24 @@ class TabLabel(QWidget):
         self.icon.set_opacity(1.0 if window_active else 0.5)
         self.title.setVisible(not compact)
         left = indent + (max(0, (width - indent - ICON_SIZE) // 2) if compact else ICON_LEFT)
-        # Qt centra este widget en los 40 px de la barra; el margen superior baja el
-        # contenido hasta el centro real de la pestaña.
+        # Qt centres this widget in the bar's 40 px; the top margin lowers the
+        # contents to the actual centre of the tab.
         top = max(0, 2 * center_y - BAR_HEIGHT)
         self._layout.setContentsMargins(left, top, 0, 0)
         self.setFixedSize(max(ICON_SIZE, width), BAR_HEIGHT)
 
 
 class ChromeTabBar(QTabBar):
-    """Barra de pestañas pintada a mano, que además sirve para arrastrar la ventana."""
+    """Hand-painted tab bar that also serves to drag the window."""
 
     layoutChanged = Signal()
     dragRequested = Signal()
     maximizeToggled = Signal()
-    tabHovered = Signal(int)  # índice bajo el ratón, o -1
+    tabHovered = Signal(int)  # index under the pointer, or -1
     entered = Signal()
-    contextMenuRequested = Signal(int, QPoint)  # índice (o -1) y posición global
-    detachRequested = Signal(int)  # se soltó la pestaña fuera de la barra
-    # A nivel de clase: Qt llama a tabLayoutChange durante la construcción.
+    contextMenuRequested = Signal(int, QPoint)  # index (or -1) and global position
+    detachRequested = Signal(int)  # the tab was dropped outside the bar
+    # Class-level: Qt calls tabLayoutChange during construction.
     _fitting = False
     _hover = -1
     _label_offset = 0
@@ -293,13 +293,13 @@ class ChromeTabBar(QTabBar):
         self.setIconSize(QSize(24, 24))
         self.currentChanged.connect(self._on_current_changed)
 
-    # --- anchos ---------------------------------------------------------------
+    # --- widths ---------------------------------------------------------------
 
     def tab_widths(self) -> tuple[int, int]:
-        """(ancho de la pestaña activa, ancho de las demás), sin contar Inicio.
+        """(width of the active tab, width of the others), not counting Home.
 
-        Todas miden 195 px mientras quepan; después se reparten el espacio, y la
-        activa nunca baja de 48 px.
+        They are all 195 px wide while they fit; after that they share the space, and
+        the active one never goes below 48 px.
         """
         fixed = self.fixed_count()
         others = self.count() - fixed
@@ -317,7 +317,7 @@ class ChromeTabBar(QTabBar):
         return (width, width)
 
     def fixed_count(self) -> int:
-        """1 si la primera pestaña es Inicio (ventana principal), 0 en las secundarias."""
+        """1 if the first tab is Home (main window), 0 in secondary windows."""
         return 1 if self.count() and self.tabData(0) == HOME_TAB else 0
 
     def tab_width(self, index: int) -> int:
@@ -325,7 +325,7 @@ class ChromeTabBar(QTabBar):
             return HOME_TAB_WIDTH
         active, other = self.tab_widths()
         width = active if index == self.currentIndex() else other
-        # La primera pestaña incluye el margen izquierdo de la fila.
+        # The first tab includes the row's left margin.
         return width + BAR_SIDE_PADDING if index == 0 else width
 
     def tabSizeHint(self, index: int) -> QSize:
@@ -336,7 +336,7 @@ class ChromeTabBar(QTabBar):
 
     def _relayout(self) -> None:
         if self.count():
-            self.setTabText(0, self.tabText(0))  # obliga a Qt a recalcular los anchos
+            self.setTabText(0, self.tabText(0))  # forces Qt to recompute the widths
 
     def _on_current_changed(self, _index: int) -> None:
         if self.tab_widths() != self._last_widths or self.tab_widths()[0] != self.tab_widths()[1]:
@@ -381,13 +381,13 @@ class ChromeTabBar(QTabBar):
                 self._fitting = False
         self.layoutChanged.emit()
 
-    # --- pintado --------------------------------------------------------------
+    # --- painting -------------------------------------------------------------
 
     def tab_top(self) -> int:
-        """Borde superior de las pestañas en coordenadas de la barra.
+        """Top edge of the tabs in bar coordinates.
 
-        Qt coloca la barra 1 px por debajo del borde de la ventana y su última fila queda
-        sobre la página; se compensa para que las pestañas terminen justo donde la franja.
+        Qt places the bar 1 px below the window edge and its last row ends up over the
+        page; this compensates so that the tabs end exactly where the strip does.
         """
         return TAB_TOP_MARGIN - self.y()
 
@@ -398,7 +398,7 @@ class ChromeTabBar(QTabBar):
             x += BAR_SIDE_PADDING
             width -= BAR_SIDE_PADDING
         elif index == self.currentIndex():
-            # Mientras se arrastra, Qt mueve los botones de la pestaña pero no su rectángulo.
+            # While dragging, Qt moves the tab's buttons but not its rectangle.
             label = self.tabButton(index, QTabBar.ButtonPosition.LeftSide)
             if label is not None and label.isVisible():
                 x = label.x() - self._label_offset
@@ -409,7 +409,7 @@ class ChromeTabBar(QTabBar):
 
     @staticmethod
     def _active_shape(rect: QRectF) -> QPainterPath:
-        """Pestaña con esquinas superiores redondeadas y base que se abre hacia la barra."""
+        """Tab with rounded top corners and a base that flares out into the bar."""
         r, d = TAB_RADIUS, TAB_RADIUS * 2
         left, right, top, bottom = rect.left(), rect.right(), rect.top(), rect.bottom()
         path = QPainterPath()
@@ -451,7 +451,7 @@ class ChromeTabBar(QTabBar):
             if index > 0 and index not in (current + 1, hover, hover + 1):
                 painter.fillRect(QRectF(rect.left() - 1, rect.top() + (rect.height() - 16) / 2, 2, 16), QColor(*SEPARATOR))
         if 0 <= current < len(rects):
-            # La pestaña activa muestra el degradado sin velo, continuo con el de la ventana.
+            # The active tab shows the gradient without the shade, continuous with the window's.
             painter.fillPath(self._active_shape(rects[current]), window_gradient(self))
         if rects and self.fixed_count():
             home = rects[0]
@@ -463,7 +463,7 @@ class ChromeTabBar(QTabBar):
             )
         painter.end()
 
-    # --- ratón ----------------------------------------------------------------
+    # --- mouse ----------------------------------------------------------------
 
     def _set_hover(self, index: int) -> None:
         if index != self._hover:
@@ -492,8 +492,8 @@ class ChromeTabBar(QTabBar):
     def mouseMoveEvent(self, event):
         self._set_hover(self.tabAt(event.position().toPoint()))
         if self._drag_last_x is not None and event.buttons() & Qt.MouseButton.LeftButton:
-            # La pestaña arrastrada no puede pasar por encima de Inicio: se frena el
-            # movimiento que Qt ve, en vez de deshacer el reordenado después.
+            # The dragged tab cannot move over Home: the movement Qt sees is clamped,
+            # instead of undoing the reordering afterwards.
             x = event.position().x()
             label = self.tabButton(self.currentIndex(), QTabBar.ButtonPosition.LeftSide)
             if label is not None:
@@ -512,7 +512,7 @@ class ChromeTabBar(QTabBar):
             )
         super().mouseMoveEvent(event)
         if self._drag_last_x is not None:
-            self._fit_labels()  # Qt recoloca los botones al arrastrar; se vuelven a alinear
+            self._fit_labels()  # Qt moves the buttons while dragging; realign them
 
     def leaveEvent(self, event):
         self._set_hover(-1)
@@ -531,7 +531,7 @@ class ChromeTabBar(QTabBar):
                 self.dragRequested.emit()
                 return
             if self.tabData(index) == HOME_TAB:
-                # Inicio se selecciona sin pasar por Qt, que empezaría a arrastrarla.
+                # Home is selected without going through Qt, which would start dragging it.
                 self.setCurrentIndex(index)
                 return
             self._drag_last_x = event.position().x()
@@ -544,7 +544,7 @@ class ChromeTabBar(QTabBar):
         super().mouseDoubleClickEvent(event)
 
     def mouseReleaseEvent(self, event):
-        # Clic central cierra la pestaña, como en un navegador.
+        # Middle click closes the tab, as in a browser.
         if event.button() == Qt.MouseButton.MiddleButton:
             index = self.tabAt(event.position().toPoint())
             if index >= 0:
@@ -554,16 +554,16 @@ class ChromeTabBar(QTabBar):
         super().mouseReleaseEvent(event)
         if event.button() == Qt.MouseButton.LeftButton:
             self._drag_last_x = None
-            self._pin_home()  # red de seguridad: Inicio siempre es la primera
+            self._pin_home()  # safety net: Home is always the first tab
             self._fit_labels()
             y = event.position().y()
             if dragging and (y < -DETACH_DISTANCE or y > self.height() + DETACH_DISTANCE):
-                # Soltar la pestaña lejos de la barra la saca a una ventana nueva.
+                # Dropping the tab far from the bar detaches it into a new window.
                 self.detachRequested.emit(self.currentIndex())
 
 
 class ChromeTabWidget(QTabWidget):
-    """QTabWidget con la fila de pestañas pintada con el degradado de Canva."""
+    """QTabWidget whose tab row is painted with the Canva gradient."""
 
     dragRequested = Signal()
     maximizeToggled = Signal()
@@ -578,7 +578,7 @@ class ChromeTabWidget(QTabWidget):
         self.setStyleSheet(STYLE)
 
     def refresh_activation(self) -> None:
-        """La barra se atenúa cuando la ventana pierde el foco."""
+        """The bar dims when the window loses focus."""
         self.bar._fit_labels()
         self.bar.update()
         self.update()
@@ -607,7 +607,7 @@ class ChromeTabWidget(QTabWidget):
 
 
 class CornerBox(QWidget):
-    """Contenedor transparente para los botones de las esquinas de la barra."""
+    """Transparent container for the buttons in the corners of the bar."""
 
     def __init__(self, buttons: list[QToolButton], margins=(6, 0, 6, 0), spacing: int = 2, parent=None):
         super().__init__(parent)
@@ -619,7 +619,7 @@ class CornerBox(QWidget):
         self.setFixedHeight(BAR_HEIGHT)
 
     def sizeHint(self) -> QSize:
-        # QTabWidget alinea las esquinas según esta altura; debe ser la de la barra completa.
+        # QTabWidget aligns the corners using this height; it must be that of the whole bar.
         return QSize(super().sizeHint().width(), BAR_HEIGHT)
 
     def minimumSizeHint(self) -> QSize:
@@ -627,7 +627,7 @@ class CornerBox(QWidget):
 
 
 class EdgeGrip(QWidget):
-    """Franja invisible en un borde de la ventana sin marco, para redimensionarla."""
+    """Invisible strip along an edge of the frameless window, used to resize it."""
 
     _CURSORS = {
         Qt.Edge.LeftEdge: Qt.CursorShape.SizeHorCursor,
@@ -660,7 +660,7 @@ class EdgeGrip(QWidget):
             x = 0 if left else width - corner
             y = 0 if top else height - corner
             self.setGeometry(x, y, corner, corner)
-            # La esquina solo ocupa una L fina, no un cuadrado que tape botones.
+            # The corner only covers a thin L, not a square that would hide buttons.
             from PySide6.QtGui import QRegion
 
             region = QRegion(0, 0 if top else corner - GRIP, corner, GRIP)

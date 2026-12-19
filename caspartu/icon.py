@@ -1,8 +1,8 @@
-"""Icono de la aplicación.
+"""Application icon.
 
-El paquete lleva un icono propio. El oficial de Canva no se puede redistribuir, así que
-cada usuario que lo quiera lo descarga de canva.com a su carpeta personal de iconos, que
-tiene prioridad sobre la del sistema.
+The package ships its own icon. Canva's official one cannot be redistributed, so each
+user who wants it downloads it from canva.com into their personal icon folder, which
+takes precedence over the system one.
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ log = logging.getLogger("caspartu.icon")
 
 ICON_NAME = "caspartu"
 BUNDLED = Path(__file__).resolve().parent / "assets" / "caspartu.svg"
-# Direcciones públicas del icono de la app web de Canva, de mayor a menor tamaño.
+# Public addresses of the Canva web app icon, from largest to smallest.
 OFFICIAL_URLS = (
     "https://static.canva.com/static/images/android-192x192-2.png",
     "https://static.canva.com/static/images/apple-touch-180x180-1.png",
@@ -49,7 +49,7 @@ def official_installed(root: Path | None = None) -> bool:
 
 
 def app_icon() -> QIcon:
-    """El icono del tema (el del usuario gana al del sistema) o, si no hay, el del paquete."""
+    """The theme icon (the user's wins over the system's) or, failing that, the bundled one."""
     return QIcon.fromTheme(ICON_NAME, QIcon(str(BUNDLED)))
 
 
@@ -62,13 +62,13 @@ def _png_bytes(image: QImage) -> bytes:
 
 
 def install_official(data: bytes, root: Path | None = None) -> bool:
-    """Guarda la imagen descargada como icono del usuario, en todos los tamaños habituales."""
+    """Save the downloaded image as the user's icon, in all the usual sizes."""
     root = root or user_icon_root()
     image = QImage.fromData(data)
     side = min(image.width(), image.height())
-    # Casi cuadrada basta: el icono de 192 px de Canva mide en realidad 193×192.
+    # Nearly square is enough: Canva's 192 px icon actually measures 193×192.
     if image.isNull() or side < MIN_SIDE or abs(image.width() - image.height()) > side * 0.02:
-        log.warning("la imagen descargada no sirve como icono")
+        log.warning("the downloaded image is not usable as an icon")
         return False
     try:
         largest = b""
@@ -80,7 +80,7 @@ def install_official(data: bytes, root: Path | None = None) -> bool:
             target.parent.mkdir(parents=True, exist_ok=True)
             largest = _png_bytes(scaled)
             target.write_bytes(largest)
-        # Una versión «escalable» que envuelve el PNG: así ningún tamaño cae en el icono del sistema.
+        # A "scalable" version that wraps the PNG, so no size falls back to the system icon.
         encoded = base64.b64encode(largest).decode("ascii")
         svg = _svg_path(root)
         svg.parent.mkdir(parents=True, exist_ok=True)
@@ -90,7 +90,7 @@ def install_official(data: bytes, root: Path | None = None) -> bool:
             f'<image width="256" height="256" xlink:href="data:image/png;base64,{encoded}"/></svg>\n'
         )
     except OSError as error:
-        log.warning("no se pudo guardar el icono: %s", error)
+        log.warning("could not save the icon: %s", error)
         return False
     refresh_caches(root)
     return True
@@ -102,12 +102,12 @@ def remove_official(root: Path | None = None) -> None:
         try:
             path.unlink(missing_ok=True)
         except OSError as error:
-            log.warning("no se pudo quitar %s: %s", path, error)
+            log.warning("could not remove %s: %s", path, error)
     refresh_caches(root)
 
 
 def refresh_caches(root: Path) -> None:
-    """Avisa al escritorio de que los iconos cambiaron."""
+    """Tell the desktop that the icons changed."""
     try:
         if root.is_dir():
             root.touch()
@@ -116,11 +116,11 @@ def refresh_caches(root: Path) -> None:
         if shutil.which("kbuildsycoca6"):
             subprocess.Popen(["kbuildsycoca6"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except (OSError, subprocess.SubprocessError) as error:
-        log.warning("no se pudo refrescar la caché de iconos: %s", error)
+        log.warning("could not refresh the icon cache: %s", error)
 
 
 class OfficialIconFetcher(QObject):
-    """Descarga el icono oficial desde canva.com y lo instala para el usuario."""
+    """Download the official icon from canva.com and install it for the user."""
 
     finished = Signal(bool)
 

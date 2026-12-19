@@ -1,6 +1,8 @@
-"""Diálogo de llaves de seguridad con una petición simulada. Sin red ni llave real."""
+"""Security key dialog driven by a simulated request. No network, no real key."""
 import os
 import sys
+
+os.environ["CASPARTU_LANG"] = "en"  # assertions compare against the English source strings
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -35,7 +37,7 @@ class Fake(QObject):
 
     def state(self): return self._state
     def relyingPartyId(self): return "canva.com"
-    def userNames(self): return ["ana@example.com", "luis@example.com"]
+    def userNames(self): return ["alice@example.com", "bob@example.com"]
     def pinRequest(self): return self.pin
     def requestFailureReason(self): return self.failure
     def setSelectedAccount(self, name): self.calls.append(("account", name))
@@ -48,7 +50,7 @@ failures = []
 
 
 def check(ok, text):
-    print(("ok   " if ok else "FALLA ") + text, flush=True)
+    print(("ok   " if ok else "FAIL ") + text, flush=True)
     if not ok:
         failures.append(text)
 
@@ -57,49 +59,49 @@ app = QApplication(sys.argv[:1])
 fake = Fake()
 dialog = WebAuthDialog(fake)
 dialog.show()
-check("Toca" in dialog.heading.text() and not dialog.primary.isVisible(), "al empezar pide tocar la llave")
+check("Touch" in dialog.heading.text() and not dialog.primary.isVisible(), "it starts by asking to touch the key")
 
 fake.go(State.CollectPin)
-check(dialog.pin.isVisible() and not dialog.confirm.isVisible(), "pide el PIN")
+check(dialog.pin.isVisible() and not dialog.confirm.isVisible(), "asks for the PIN")
 dialog.pin.setText("12")
 dialog.primary.click()
-check(fake.calls == [] and "al menos" in dialog.error.text(), "un PIN demasiado corto no se envía")
+check(fake.calls == [] and "at least" in dialog.error.text(), "a PIN that is too short is not sent")
 dialog.pin.setText("123456")
 dialog.primary.click()
-check(fake.calls == [("pin", "123456")] and dialog.pin.text() == "", "el PIN se envía y se borra del campo")
+check(fake.calls == [("pin", "123456")] and dialog.pin.text() == "", "the PIN is sent and cleared from the field")
 
 fake.pin = Pin(Real.PinEntryReason.Challenge, Real.PinEntryError.WrongPin, attempts=3)
 fake.go(State.CollectPin)
-check("incorrecto" in dialog.error.text() and "3" in dialog.error.text(), "avisa del PIN incorrecto y los intentos")
+check("Wrong PIN" in dialog.error.text() and "3" in dialog.error.text(), "reports the wrong PIN and the attempts left")
 
 fake.pin = Pin(Real.PinEntryReason.Set, Real.PinEntryError.NoError)
 fake.go(State.CollectPin)
 dialog.pin.setText("abcd1")
 dialog.confirm.setText("abcd2")
 dialog.primary.click()
-check(dialog.confirm.isVisible() and len(fake.calls) == 1 and "coinciden" in dialog.error.text(), "un PIN nuevo debe repetirse igual")
+check(dialog.confirm.isVisible() and len(fake.calls) == 1 and "do not match" in dialog.error.text(), "a new PIN has to be repeated identically")
 
 fake.go(State.SelectAccount)
 dialog.accounts.setCurrentRow(1)
 dialog.primary.click()
-check(fake.calls[-1] == ("account", "luis@example.com"), "se elige la cuenta")
+check(fake.calls[-1] == ("account", "bob@example.com"), "the account is chosen")
 
 fake.go(State.RequestFailed)
-check("agotó" in dialog.detail.text() and dialog.primary.isVisible(), "muestra el fallo con opción de reintentar")
+check("timed out" in dialog.detail.text() and dialog.primary.isVisible(), "shows the failure with the option to retry")
 dialog.primary.click()
-check(fake.calls[-1] == ("retry",), "reintentar")
+check(fake.calls[-1] == ("retry",), "retry")
 fake.failure = Real.RequestFailureReason.HardPinBlock
 fake.go(State.RequestFailed)
-check(not dialog.primary.isVisible(), "un bloqueo definitivo no ofrece reintentar")
+check(not dialog.primary.isVisible(), "a permanent lock does not offer a retry")
 
 dialog.reject()
-check(fake.calls[-1] == ("cancel",) and not dialog.isVisible(), "cancelar avisa a la página")
+check(fake.calls[-1] == ("cancel",) and not dialog.isVisible(), "cancelling notifies the page")
 
 fake2 = Fake()
 dialog2 = WebAuthDialog(fake2)
 dialog2.show()
 fake2.go(State.Completed)
-check(not dialog2.isVisible() and fake2.calls == [], "al completarse se cierra sin cancelar")
+check(not dialog2.isVisible() and fake2.calls == [], "on completion it closes without cancelling")
 
-print("RESULTADO:", "todo bien" if not failures else f"{len(failures)} fallas", flush=True)
+print("RESULT:", "all good" if not failures else f"{len(failures)} failures", flush=True)
 sys.exit(1 if failures else 0)

@@ -1,8 +1,8 @@
-"""Cuentagotas: reemplazo de window.EyeDropper respaldado por el portal PickColor.
+"""Eyedropper: a window.EyeDropper replacement backed by the PickColor portal.
 
-Qt WebEngine desactiva la API EyeDropper de Chromium, así que se inyecta una
-implementación propia en las páginas de Canva. Cuando la página la usa, el color
-se pide al portal de escritorio (XDG), que permite elegirlo en toda la pantalla.
+Qt WebEngine disables Chromium's EyeDropper API, so our own implementation is
+injected into Canva pages. When the page uses it, the color is requested from the
+desktop portal (XDG), which lets the user pick it anywhere on the screen.
 """
 
 from __future__ import annotations
@@ -89,7 +89,7 @@ _POLYFILL_JS = r"""
 def _read_qwebchannel_js() -> str:
     source = QFile(":/qtwebchannel/qwebchannel.js")
     if not source.open(QIODevice.OpenModeFlag.ReadOnly):
-        raise RuntimeError("no se encontró qwebchannel.js en los recursos de Qt")
+        raise RuntimeError("qwebchannel.js was not found in the Qt resources")
     try:
         return bytes(source.readAll()).decode("utf-8")
     finally:
@@ -97,7 +97,7 @@ def _read_qwebchannel_js() -> str:
 
 
 def install_script(profile: QWebEngineProfile) -> None:
-    """Inyecta el reemplazo de EyeDropper antes que los scripts de cada página."""
+    """Inject the EyeDropper replacement before each page's own scripts."""
     scripts = profile.scripts()
     if scripts.find(SCRIPT_NAME):
         return
@@ -106,20 +106,20 @@ def install_script(profile: QWebEngineProfile) -> None:
     script.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
     script.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld)
     script.setRunsOnSubFrames(False)
-    # Todo va dentro de una función para no dejar QWebChannel como global de la página.
+    # Everything goes inside a function so QWebChannel is not left as a page global.
     script.setSourceCode("(() => {\n" + _read_qwebchannel_js() + "\n" + _POLYFILL_JS + "\n})();")
     scripts.insert(script)
 
 
 class ColorPicker(QObject):
-    """Pide un color al portal de escritorio; emite `picked` o `failed`.
+    """Ask the desktop portal for a color; emits `picked` or `failed`.
 
-    El portal se llama con Gio en un hilo aparte porque QtDBus en PySide6 no
-    permite leer la tupla (ddd) con la que el portal devuelve el color.
+    The portal is called with Gio on a separate thread because QtDBus in PySide6
+    cannot read the (ddd) tuple in which the portal returns the color.
     """
 
     picked = Signal(str)  # "#rrggbb"
-    failed = Signal(str)  # CANCELLED u otro motivo
+    failed = Signal(str)  # CANCELLED or another reason
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -134,7 +134,7 @@ class ColorPicker(QObject):
         return self._busy
 
     def pick(self) -> bool:
-        """Inicia la selección. Devuelve False si ya hay una en curso."""
+        """Start picking. Returns False if a pick is already in progress."""
         if self._busy:
             return False
         self._busy = True
@@ -207,21 +207,21 @@ class ColorPicker(QObject):
             else:
                 self.failed.emit("the color picker returned an unexpected answer")
         except Exception as error:
-            log.error("falló el portal de color: %s: %s", type(error).__name__, error)
+            log.error("the color portal failed: %s: %s", type(error).__name__, error)
             self.failed.emit(f"color picker unavailable ({type(error).__name__})")
 
 
 def to_hex(color) -> str:
-    """Convierte (r, g, b) con valores entre 0 y 1 en "#rrggbb"."""
+    """Convert (r, g, b) with values between 0 and 1 into "#rrggbb"."""
     red, green, blue = (round(max(0.0, min(1.0, float(channel))) * 255) for channel in color)
     return f"#{red:02x}{green:02x}{blue:02x}"
 
 
 class EyeDropperBridge(QObject):
-    """Objeto que la página ve por QWebChannel. Su único método es pickColor."""
+    """Object the page sees through QWebChannel. Its only method is pickColor."""
 
-    colorPicked = Signal(str, str)  # id de la solicitud, "#rrggbb"
-    colorFailed = Signal(str, str)  # id de la solicitud, motivo
+    colorPicked = Signal(str, str)  # request id, "#rrggbb"
+    colorFailed = Signal(str, str)  # request id, reason
 
     def __init__(self, page, picker: ColorPicker):
         super().__init__(page)
@@ -235,23 +235,23 @@ class EyeDropperBridge(QObject):
     def pickColor(self, request_id: str) -> None:
         request_id = request_id[:64]
         if not rules.is_canva(self._page.url().toString()):
-            log.warning("cuentagotas rechazado: la página no es de Canva")
+            log.warning("eyedropper refused: the page is not a Canva page")
             self.colorFailed.emit(request_id, "not allowed")
             return
         if not self._picker.pick():
             self.colorFailed.emit(request_id, BUSY)
             return
-        log.info("cuentagotas solicitado")
+        log.info("eyedropper requested")
         self._request_id = request_id
 
     def _on_picked(self, color: str) -> None:
         if self._request_id is not None:
             request_id, self._request_id = self._request_id, None
-            log.info("cuentagotas: color %s", color)
+            log.info("eyedropper: color %s", color)
             self.colorPicked.emit(request_id, color)
 
     def _on_failed(self, reason: str) -> None:
         if self._request_id is not None:
             request_id, self._request_id = self._request_id, None
-            log.info("cuentagotas sin color: %s", reason)
+            log.info("eyedropper returned no color: %s", reason)
             self.colorFailed.emit(request_id, reason)

@@ -1,4 +1,4 @@
-"""Piezas visuales auxiliares: aviso sin conexión, tarjeta de pestaña, campo de enlace y menú contextual."""
+"""Auxiliary visual pieces: offline notice, tab hover card, link field and context menu."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton, QToolButton, QVBoxLayout, QWidget
 
 from . import rules
+from .i18n import tr
 
 log = logging.getLogger("caspartu.widgets")
 
@@ -20,7 +21,7 @@ _OFFLINE_DOMAINS = (
     QWebEngineLoadingInfo.ErrorDomain.ConnectionErrorDomain,
     QWebEngineLoadingInfo.ErrorDomain.DnsErrorDomain,
 )
-_OFFLINE_CODES = (7, 21, 331, 352)  # tiempo agotado, cambio de red y similares
+_OFFLINE_CODES = (7, 21, 331, 352)  # timeout, network change and the like
 ABORTED = 3
 
 
@@ -29,7 +30,7 @@ def is_offline_error(domain, code: int) -> bool:
 
 
 class OfflineOverlay(QWidget):
-    """Cubre una pestaña que no pudo cargar, con botón de recarga y reintento automático."""
+    """Covers a tab that failed to load, with a reload button and automatic retry."""
 
     retry = Signal()
 
@@ -53,7 +54,7 @@ class OfflineOverlay(QWidget):
         self.detail = QLabel()
         self.detail.setObjectName("detail")
         self.detail.setWordWrap(True)
-        self.button = QPushButton("Volver a cargar página")
+        self.button = QPushButton(tr("Reload page"))
         self.button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.button.clicked.connect(self.retry)
         column = QVBoxLayout(self)
@@ -84,11 +85,11 @@ class OfflineOverlay(QWidget):
     def show_error(self, offline: bool, code: int) -> None:
         self._offline = offline
         if offline:
-            self.title.setText("No tienes conexión")
-            self.detail.setText("La página se cargará sola cuando vuelva la conexión.")
+            self.title.setText(tr("You're offline"))
+            self.detail.setText(tr("The page will load by itself when the connection is back."))
         else:
-            self.title.setText("No se pudo cargar esta página")
-            self.detail.setText(f"Código de error: {code}")
+            self.title.setText(tr("This page could not be loaded"))
+            self.detail.setText(tr("Error code: {code}").format(code=code))
         self.setGeometry(self._view.rect())
         self.show()
         self.raise_()
@@ -102,7 +103,7 @@ class OfflineOverlay(QWidget):
 
     def _check_online(self) -> None:
         if not self.isVisible() and not self._view.isVisible():
-            # Pestaña en segundo plano: se sigue comprobando, pero sin prisa.
+            # Background tab: keep checking, but without hurry.
             self._delay = 5000
         request = QNetworkRequest(QUrl(ONLINE_CHECK_URL))
         request.setTransferTimeout(4000)
@@ -110,22 +111,22 @@ class OfflineOverlay(QWidget):
         reply.finished.connect(lambda: self._on_checked(reply))
 
     def _on_checked(self, reply: QNetworkReply) -> None:
-        # Cualquier respuesta HTTP, aunque sea un error, prueba que hay red.
+        # Any HTTP response, even an error, proves there is a network.
         status = reply.attribute(QNetworkRequest.Attribute.HttpStatusCodeAttribute)
         online = reply.error() == QNetworkReply.NetworkError.NoError or status is not None
         reply.deleteLater()
         if not self._offline or self.isHidden():
             return
         if online:
-            log.info("volvió la conexión; se recarga la pestaña")
+            log.info("connection is back; reloading the tab")
             self.retry.emit()
         else:
-            self._delay = min(5000, self._delay + 1000)  # 1 s que crece hasta 5 s
+            self._delay = min(5000, self._delay + 1000)  # 1 s that grows up to 5 s
             self._timer.start(self._delay)
 
 
 def split_title(title: str) -> tuple[str, str]:
-    """«Nombre - Tipo» → («Nombre», «Tipo»), cortando por el último guion."""
+    """'Name - Type' → ('Name', 'Type'), splitting at the last hyphen."""
     head, separator, tail = title.rpartition("-")
     if separator and head.strip() and tail.strip():
         return head.strip(), tail.strip()
@@ -133,7 +134,7 @@ def split_title(title: str) -> tuple[str, str]:
 
 
 class HoverCard(QWidget):
-    """Tarjeta con miniatura y título que aparece al dejar el ratón sobre una pestaña."""
+    """Card with a thumbnail and title that appears when the pointer rests on a tab."""
 
     WIDTH = 240
     PADDING = 8
@@ -160,7 +161,7 @@ class HoverCard(QWidget):
         text_height = 22 + (18 if self._subtitle else 0)
         height = self.PADDING * 2 + image_height + (8 if image_height else 0) + text_height
         self._image_height = image_height
-        # Margen de 6 px alrededor para la sombra.
+        # 6 px margin all around for the shadow.
         self.resize(self.WIDTH + 12, height + 12)
         parent = self.parentWidget()
         x = max(0, min(anchor.x(), parent.width() - self.width()))
@@ -206,7 +207,7 @@ class HoverCard(QWidget):
 
 
 def design_link(text: str) -> str | None:
-    """Devuelve la URL si `text` es un enlace a un diseño de Canva; si no, None."""
+    """Return the URL if `text` is a link to a Canva design; otherwise None."""
     target = rules.resolve_link(text.strip())
     if target and (rules.design_id(target) or "/design/" in target):
         return target
@@ -214,7 +215,7 @@ def design_link(text: str) -> str | None:
 
 
 class ZoomRow(QWidget):
-    """Fila de menú «Escala  −  100 %  +»; pulsar el porcentaje lo devuelve a 100 %."""
+    """Menu row 'Scale  −  100%  +'; clicking the percentage resets it to 100%."""
 
     stepped = Signal(int)
     reset = Signal()
@@ -226,10 +227,10 @@ class ZoomRow(QWidget):
         layout.setSpacing(4)
         layout.addWidget(QLabel(label, self))
         layout.addStretch(1)
-        self.minus = self._button("−", "Reducir (Ctrl+Shift+-)")
-        self.value = self._button("", "Restablecer a 100 %")
+        self.minus = self._button("−", tr("Zoom out (Ctrl+Shift+-)"))
+        self.value = self._button("", tr("Reset to 100%"))
         self.value.setMinimumWidth(56)
-        self.plus = self._button("+", "Aumentar (Ctrl+Shift++)")
+        self.plus = self._button("+", tr("Zoom in (Ctrl+Shift++)"))
         self.minus.clicked.connect(lambda: self.stepped.emit(-1))
         self.plus.clicked.connect(lambda: self.stepped.emit(1))
         self.value.clicked.connect(self.reset.emit)
@@ -246,14 +247,14 @@ class ZoomRow(QWidget):
         return button
 
     def set_percent(self, percent: int) -> None:
-        self.value.setText(f"{percent} %")
+        self.value.setText(tr("{percent}%").format(percent=percent))
 
 
 class LinkBox(QWidget):
-    """Campo «Abre el enlace de un diseño» del botón «+»."""
+    """The 'Open a design link' field of the "+" button."""
 
-    submitted = Signal(str)  # URL validada
-    empty_submitted = Signal()  # Intro sin texto: pestaña nueva en Inicio
+    submitted = Signal(str)  # validated URL
+    empty_submitted = Signal()  # Enter with no text: new tab on Home
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -265,13 +266,13 @@ class LinkBox(QWidget):
         )
         column = QVBoxLayout(self)
         column.setContentsMargins(12, 10, 12, 10)
-        column.addWidget(QLabel("Abre el enlace de un diseño:"))
+        column.addWidget(QLabel(tr("Open a design link:")))
         row = QHBoxLayout()
         self.field = QLineEdit()
-        self.field.setPlaceholderText("Escribe o pega la URL")
+        self.field.setPlaceholderText(tr("Type or paste the URL"))
         self.field.setMinimumWidth(300)
         self.field.setClearButtonEnabled(True)
-        self.button = QPushButton("Abrir diseño")
+        self.button = QPushButton(tr("Open design"))
         row.addWidget(self.field, 1)
         row.addWidget(self.button)
         column.addLayout(row)
@@ -297,17 +298,17 @@ class LinkBox(QWidget):
         if target:
             self.submitted.emit(target)
         else:
-            self.error.setText("Ingresa un enlace de diseño válido")
+            self.error.setText(tr("Enter a valid design link"))
             self.error.show()
 
 
 class WebView(QWebEngineView):
-    """Vista web con el menú contextual de la app oficial: solo en campos editables."""
+    """Web view with the official app's context menu: only in editable fields."""
 
     def contextMenuEvent(self, event):
         request = self.lastContextMenuRequest()
         if request is None or not request.isContentEditable():
-            return  # fuera de un campo de texto, Canva dibuja sus propios menús
+            return  # outside a text field, Canva draws its own menus
         page = self.page()
         menu = QMenu(self)
         suggestions = list(request.spellCheckerSuggestions())[:4]
@@ -320,15 +321,15 @@ class WebView(QWebEngineView):
         if suggestions:
             menu.addSeparator()
         actions = (
-            ("Deshacer", QWebEnginePage.WebAction.Undo),
-            ("Rehacer", QWebEnginePage.WebAction.Redo),
+            (tr("Undo"), QWebEnginePage.WebAction.Undo),
+            (tr("Redo"), QWebEnginePage.WebAction.Redo),
             None,
-            ("Cortar", QWebEnginePage.WebAction.Cut),
-            ("Copiar", QWebEnginePage.WebAction.Copy),
-            ("Pegar", QWebEnginePage.WebAction.Paste),
-            ("Pegar con el mismo estilo", QWebEnginePage.WebAction.PasteAndMatchStyle),
+            (tr("Cut"), QWebEnginePage.WebAction.Cut),
+            (tr("Copy"), QWebEnginePage.WebAction.Copy),
+            (tr("Paste"), QWebEnginePage.WebAction.Paste),
+            (tr("Paste and match style"), QWebEnginePage.WebAction.PasteAndMatchStyle),
             None,
-            ("Seleccionar todo", QWebEnginePage.WebAction.SelectAll),
+            (tr("Select all"), QWebEnginePage.WebAction.SelectAll),
         )
         for entry in actions:
             if entry is None:

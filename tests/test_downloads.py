@@ -12,7 +12,7 @@ class UniqueName(unittest.TestCase):
             self.assertEqual(unique_name(folder, "a.png"), "a.png")
             (folder / "a.png").write_text("x")
             self.assertEqual(unique_name(folder, "a.png"), "a (1).png")
-            # Una descarga en curso con ese nombre todavía no tiene archivo en disco.
+            # A download in progress with that name has no file on disk yet.
             self.assertEqual(unique_name(folder, "a.png", {"a (1).png"}), "a (2).png")
             self.assertEqual(unique_name(folder, "b.png", {"b.png"}), "b (1).png")
 

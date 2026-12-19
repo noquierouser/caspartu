@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Quita el lanzador y la entrada de menú. Con --purge borra también la sesión guardada.
+# Removes the per-user install made by scripts/install.sh.
+# With --purge it also deletes the saved session, cache and settings.
 set -euo pipefail
 
 data_home="${XDG_DATA_HOME:-${HOME}/.local/share}"
@@ -17,12 +18,12 @@ rm -rf "${HOME}/.local/lib/caspartu"
 if command -v update-desktop-database >/dev/null; then
     update-desktop-database "${apps_dir}"
 fi
-echo "Lanzador y entrada de menú eliminados."
+echo "Launcher, icon and menu entry removed."
 
 if [[ "${1:-}" == "--purge" ]]; then
     rm -rf "${data_home}/caspartu" "${XDG_CACHE_HOME:-${HOME}/.cache}/caspartu" \
         "${XDG_CONFIG_HOME:-${HOME}/.config}/caspartu"
-    echo "Sesión y caché eliminadas."
+    echo "Session, cache and settings deleted."
 else
-    echo "La sesión guardada sigue en ${data_home}/caspartu (usa --purge para borrarla)."
+    echo "The saved session is still in ${data_home}/caspartu (use --purge to delete it)."
 fi

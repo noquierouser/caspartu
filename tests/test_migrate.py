@@ -35,18 +35,18 @@ class Migration(unittest.TestCase):
             text = (d["config"] / "mimeapps.list").read_text()
             self.assertIn("x-scheme-handler/canva=caspartu.desktop", text)
             self.assertIn("text/html=firefox.desktop", text)
-            self.assertEqual(migrate_legacy(d), [])  # la segunda vez no hay nada que hacer
+            self.assertEqual(migrate_legacy(d), [])  # the second time there is nothing left to do
 
     def test_never_overwrites_existing_data(self):
         with tempfile.TemporaryDirectory() as raw:
             d = dirs(Path(raw))
             (d["config"] / "canva-linux").mkdir()
-            (d["config"] / "canva-linux" / "session.json").write_text("vieja")
+            (d["config"] / "canva-linux" / "session.json").write_text("old")
             (d["config"] / "caspartu").mkdir()
-            (d["config"] / "caspartu" / "session.json").write_text("nueva")
+            (d["config"] / "caspartu" / "session.json").write_text("new")
             migrate_legacy(d)
-            self.assertEqual((d["config"] / "caspartu" / "session.json").read_text(), "nueva")
-            self.assertEqual((d["config"] / "canva-linux" / "session.json").read_text(), "vieja")
+            self.assertEqual((d["config"] / "caspartu" / "session.json").read_text(), "new")
+            self.assertEqual((d["config"] / "canva-linux" / "session.json").read_text(), "old")
 
 
 if __name__ == "__main__":

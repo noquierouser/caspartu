@@ -1,8 +1,8 @@
-"""Detecta si el tema de ventanas de KDE oculta su barra de título para esta app.
+"""Detect whether the KDE window theme hides its title bar for this app.
 
-Breeze y Oxygen permiten una excepción por ventana que quita la barra de título pero
-conserva el borde, la sombra y el redondeo del tema. Si existe para esta app, la ventana
-se deja decorada por el sistema en vez de dibujarse sin marco.
+Breeze and Oxygen allow a per-window exception that removes the title bar but keeps the
+theme's border, shadow and rounded corners. If one exists for this app, the window is
+left decorated by the system instead of being drawn frameless.
 """
 
 from __future__ import annotations
@@ -16,9 +16,9 @@ log = logging.getLogger("caspartu.decoration")
 WINDOW_CLASS = "caspartu"
 _RC_BY_LIBRARY = {"org.kde.oxygen": "oxygenrc", "org.kde.breeze": "breezerc"}
 
-FRAMELESS = "frameless"  # sin decoración del sistema: la app dibuja todo
-THEME = "theme"  # decoración del sistema sin barra de título
-SYSTEM = "system"  # decoración completa del sistema
+FRAMELESS = "frameless"  # no system decoration: the app draws everything
+THEME = "theme"  # system decoration without a title bar
+SYSTEM = "system"  # full system decoration
 
 
 def _config_dir() -> Path:
@@ -26,17 +26,17 @@ def _config_dir() -> Path:
 
 
 def _read(path: Path) -> dict[str, dict[str, str]]:
-    """Lee un archivo de configuración de KDE.
+    """Read a KDE configuration file.
 
-    No se usa configparser: los archivos de KDE traen grupos anidados (`[A][B]`), claves
-    repetidas y claves con corchetes, y con cualquiera de ellos fallaría todo el archivo.
+    configparser is not used: KDE files contain nested groups (`[A][B]`), repeated keys
+    and keys with brackets, and any of those would make the whole file fail.
     """
     groups: dict[str, dict[str, str]] = {}
     current = groups.setdefault("", {})
     try:
         text = path.read_text(encoding="utf-8", errors="replace")
     except OSError as error:
-        log.debug("no se pudo leer %s: %s", path, error)
+        log.debug("could not read %s: %s", path, error)
         return groups
     for raw in text.splitlines():
         line = raw.strip()
@@ -51,11 +51,11 @@ def _read(path: Path) -> dict[str, dict[str, str]]:
 
 
 def active_decoration_rc(config_dir: Path | None = None) -> Path | None:
-    """Archivo de ajustes del tema de ventanas activo, si es uno que admite excepciones."""
+    """Settings file of the active window theme, if it is one that supports exceptions."""
     explicit = config_dir is not None
     config_dir = config_dir or _config_dir()
-    # KDE busca cada clave en cascada: la configuración del usuario y después las carpetas
-    # de valores por defecto (el tema global de Plasma escribe en ~/.config/kdedefaults).
+    # KDE looks each key up in cascade: the user's configuration first, then the default
+    # folders (Plasma's global theme writes to ~/.config/kdedefaults).
     folders = [config_dir, config_dir / "kdedefaults"]
     if not explicit:
         extra = os.environ.get("XDG_CONFIG_DIRS") or "/etc/xdg"
@@ -76,7 +76,7 @@ def titlebar_hidden_by_theme(config_dir: Path | None = None) -> bool:
         return False
     groups = _read(path)
     index = 0
-    # El tema lee las excepciones en orden desde la 0 y se detiene en el primer hueco.
+    # The theme reads exceptions in order from 0 and stops at the first gap.
     while f"Windeco Exception {index}" in groups:
         group = groups[f"Windeco Exception {index}"]
         index += 1
@@ -96,7 +96,7 @@ def choose_frame_mode(requested: str = "auto") -> str:
     return THEME if titlebar_hidden_by_theme() else FRAMELESS
 
 
-# --- activar o quitar la integración desde la app ---------------------------------
+# --- enabling or removing the integration from the app ----------------------------
 
 
 def _decoration_rc_name(config_dir: Path | None = None) -> str | None:
@@ -105,14 +105,14 @@ def _decoration_rc_name(config_dir: Path | None = None) -> str | None:
 
 
 def integration_supported() -> bool:
-    """Hay un tema de ventanas que admite excepciones y las herramientas de KDE para escribirlas."""
+    """A window theme that supports exceptions is active and the KDE tools to write them exist."""
     import shutil
 
     return bool(_decoration_rc_name()) and bool(shutil.which("kwriteconfig6"))
 
 
 def _exception_index(path: Path) -> tuple[int | None, int]:
-    """(índice de la excepción de esta app si existe, primer índice libre)."""
+    """(index of this app's exception if it exists, first free index)."""
     found, used = None, set()
     for name, group in _read(path).items():
         if name.startswith("Windeco Exception "):
@@ -127,12 +127,12 @@ def _exception_index(path: Path) -> tuple[int | None, int]:
     while free in used:
         free += 1
     if found is not None and found > free:
-        found = None  # está tras un hueco: el tema no la lee
+        found = None  # it sits after a gap: the theme does not read it
     return found, free
 
 
 def set_theme_integration(enabled: bool) -> bool:
-    """Añade o quita la excepción de esta app en el tema de ventanas. Devuelve si lo logró."""
+    """Add or remove this app's exception in the window theme. Returns whether it succeeded."""
     import shutil
     import subprocess
 
@@ -141,7 +141,7 @@ def set_theme_integration(enabled: bool) -> bool:
     if not rc or not tool:
         return False
     found, free = _exception_index(_config_dir() / rc)
-    last = free - 1  # con índices contiguos, el último usado
+    last = free - 1  # with contiguous indices, the last one in use
 
     def write(group: str, key: str, *value: str) -> None:
         subprocess.run([tool, "--file", rc, "--group", group, "--key", key, *value], check=True, timeout=10)
@@ -159,11 +159,11 @@ def set_theme_integration(enabled: bool) -> bool:
                 for key in ("Enabled", "ExceptionPattern", "ExceptionType", "HideTitleBar", "Mask", "BorderSize"):
                     write(f"Windeco Exception {found}", key, "--delete")
             else:
-                # Hay excepciones del usuario después: borrar esta dejaría un hueco y el tema
-                # dejaría de leer las siguientes. Se desactiva sin quitarla.
+                # User exceptions follow this one: deleting it would leave a gap and the theme
+                # would stop reading the later ones. It is disabled instead of removed.
                 write(f"Windeco Exception {found}", "Enabled", "--type", "bool", "false")
     except (OSError, subprocess.SubprocessError) as error:
-        log.warning("no se pudo cambiar la integración con el tema: %s", error)
+        log.warning("could not change the theme integration: %s", error)
         return False
     for name in ("qdbus6", "qdbus-qt6", "qdbus"):
         qdbus = shutil.which(name)
@@ -171,7 +171,7 @@ def set_theme_integration(enabled: bool) -> bool:
             try:
                 subprocess.run([qdbus, "org.kde.KWin", "/KWin", "reconfigure"], capture_output=True, timeout=5)
             except (OSError, subprocess.SubprocessError) as error:
-                # La configuración ya quedó escrita; KWin la leerá al reiniciar la sesión.
-                log.warning("no se pudo avisar a KWin: %s", error)
+                # The configuration is already written; KWin will read it when the session restarts.
+                log.warning("could not notify KWin: %s", error)
             break
     return True

@@ -1,8 +1,8 @@
-"""Diálogo para llaves de seguridad y passkeys (WebAuthn).
+"""Dialog for security keys and passkeys (WebAuthn).
 
-Qt WebEngine habla con la llave, pero deja a la aplicación la parte visible: elegir cuenta,
-pedir el PIN, avisar de que hay que tocar la llave y mostrar los fallos. Sin este diálogo
-la página se queda esperando para siempre.
+Qt WebEngine talks to the key, but leaves the visible part to the application: choosing an
+account, asking for the PIN, prompting the user to touch the key and showing failures.
+Without this dialog the page would wait forever.
 """
 
 from __future__ import annotations
@@ -12,29 +12,31 @@ import logging
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget, QPushButton, QVBoxLayout
 
+from .i18n import tr
+
 log = logging.getLogger("caspartu.webauth")
 
 FAILURES = {
-    "Timeout": "Se agotó el tiempo de espera.",
-    "KeyNotRegistered": "Esta llave no está registrada en el sitio.",
-    "KeyAlreadyRegistered": "Esta llave ya está registrada. Prueba con otra.",
-    "SoftPinBlock": "Demasiados intentos con un PIN incorrecto. Desconecta la llave, vuelve a conectarla y reintenta.",
-    "HardPinBlock": "La llave quedó bloqueada por demasiados PIN incorrectos y hay que restablecerla.",
-    "AuthenticatorRemovedDuringPinEntry": "La llave se desconectó mientras se pedía el PIN.",
-    "AuthenticatorMissingResidentKeys": "Esta llave no admite passkeys almacenadas.",
-    "AuthenticatorMissingUserVerification": "Esta llave no admite verificación del usuario (PIN o huella).",
-    "AuthenticatorMissingLargeBlob": "Esta llave no admite una función que el sitio necesita.",
-    "NoCommonAlgorithms": "La llave y el sitio no comparten ningún algoritmo.",
-    "StorageFull": "La llave no tiene espacio para otra passkey.",
-    "UserConsentDenied": "Se denegó el permiso.",
-    "WinUserCancelled": "Se canceló la operación.",
+    "Timeout": tr("The operation timed out."),
+    "KeyNotRegistered": tr("This key is not registered with the site."),
+    "KeyAlreadyRegistered": tr("This key is already registered. Try another one."),
+    "SoftPinBlock": tr("Too many attempts with a wrong PIN. Unplug the key, plug it back in and try again."),
+    "HardPinBlock": tr("The key was locked after too many wrong PINs and has to be reset."),
+    "AuthenticatorRemovedDuringPinEntry": tr("The key was unplugged while the PIN was being requested."),
+    "AuthenticatorMissingResidentKeys": tr("This key does not support stored passkeys."),
+    "AuthenticatorMissingUserVerification": tr("This key does not support user verification (PIN or fingerprint)."),
+    "AuthenticatorMissingLargeBlob": tr("This key does not support a feature the site needs."),
+    "NoCommonAlgorithms": tr("The key and the site have no algorithm in common."),
+    "StorageFull": tr("The key has no room for another passkey."),
+    "UserConsentDenied": tr("Permission was denied."),
+    "WinUserCancelled": tr("The operation was cancelled."),
 }
 PIN_ERRORS = {
-    "InternalUvLocked": "La verificación de la llave está bloqueada; usa el PIN.",
-    "WrongPin": "PIN incorrecto.",
-    "TooShort": "El PIN nuevo es demasiado corto.",
-    "InvalidCharacters": "El PIN nuevo tiene caracteres no válidos.",
-    "SameAsCurrentPin": "El PIN nuevo es igual al actual.",
+    "InternalUvLocked": tr("The key's verification is locked; use the PIN."),
+    "WrongPin": tr("Wrong PIN."),
+    "TooShort": tr("The new PIN is too short."),
+    "InvalidCharacters": tr("The new PIN contains invalid characters."),
+    "SameAsCurrentPin": tr("The new PIN is the same as the current one."),
 }
 RETRYABLE = ("Timeout", "KeyNotRegistered", "KeyAlreadyRegistered", "AuthenticatorRemovedDuringPinEntry")
 FINAL = ("Cancelled", "Completed")
@@ -45,14 +47,14 @@ def _name(value) -> str:
 
 
 class WebAuthDialog(QDialog):
-    """Sigue una petición WebAuthn de principio a fin, cambiando de contenido con su estado."""
+    """Follows a WebAuthn request from start to finish, changing its contents with the request state."""
 
     def __init__(self, request, parent=None):
         super().__init__(parent)
         self.request = request
         self._state = ""
         self._finished = False
-        self.setWindowTitle("Llave de seguridad")
+        self.setWindowTitle(tr("Security key"))
         self.setWindowModality(Qt.WindowModality.WindowModal)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         self.setMinimumWidth(380)
@@ -68,11 +70,11 @@ class WebAuthDialog(QDialog):
         self.accounts.itemDoubleClicked.connect(lambda _item: self._primary())
         self.pin = QLineEdit(self)
         self.pin.setEchoMode(QLineEdit.EchoMode.Password)
-        self.pin.setPlaceholderText("PIN de la llave")
+        self.pin.setPlaceholderText(tr("Security key PIN"))
         self.pin.returnPressed.connect(self._primary)
         self.confirm = QLineEdit(self)
         self.confirm.setEchoMode(QLineEdit.EchoMode.Password)
-        self.confirm.setPlaceholderText("Repite el PIN nuevo")
+        self.confirm.setPlaceholderText(tr("Repeat the new PIN"))
         self.confirm.returnPressed.connect(self._primary)
         self.error = QLabel(self)
         self.error.setWordWrap(True)
@@ -80,7 +82,7 @@ class WebAuthDialog(QDialog):
         self.primary = QPushButton(self)
         self.primary.setDefault(True)
         self.primary.clicked.connect(self._primary)
-        self.cancel_button = QPushButton("Cancelar", self)
+        self.cancel_button = QPushButton(tr("Cancel"), self)
         self.cancel_button.clicked.connect(self.reject)
 
         buttons = QHBoxLayout()
@@ -96,7 +98,7 @@ class WebAuthDialog(QDialog):
         request.stateChanged.connect(self._on_state)
         self._on_state(request.state())
 
-    # --- estados ------------------------------------------------------------------
+    # --- states -------------------------------------------------------------------
 
     def _show_only(self, *widgets) -> None:
         for widget in (self.accounts, self.pin, self.confirm, self.error, self.primary):
@@ -104,32 +106,32 @@ class WebAuthDialog(QDialog):
 
     def _on_state(self, state) -> None:
         self._state = name = _name(state)
-        site = self.request.relyingPartyId() or "el sitio"
+        site = self.request.relyingPartyId() or tr("the site")
         self.error.clear()
         if name in FINAL:
             self._finished = True
             self.accept()
             return
         if name == "SelectAccount":
-            self.heading.setText("Elige una cuenta")
-            self.detail.setText(f"La llave tiene varias cuentas para {site}.")
+            self.heading.setText(tr("Choose an account"))
+            self.detail.setText(tr("The key has several accounts for {site}.").format(site=site))
             self.accounts.clear()
             self.accounts.addItems(list(self.request.userNames()))
             self.accounts.setCurrentRow(0)
-            self.primary.setText("Continuar")
+            self.primary.setText(tr("Continue"))
             self._show_only(self.accounts, self.primary)
         elif name == "CollectPin":
             self._show_pin(site)
         elif name == "RequestFailed":
             reason = _name(self.request.requestFailureReason())
-            self.heading.setText("No se pudo usar la llave de seguridad")
-            self.detail.setText(FAILURES.get(reason, "La operación falló."))
-            self.primary.setText("Reintentar")
+            self.heading.setText(tr("The security key could not be used"))
+            self.detail.setText(FAILURES.get(reason, tr("The operation failed.")))
+            self.primary.setText(tr("Retry"))
             self._show_only(*([self.primary] if reason in RETRYABLE else []))
         else:
-            # FinishTokenCollection, y también NotStarted o estados nuevos: se espera a la llave.
-            self.heading.setText("Toca tu llave de seguridad")
-            self.detail.setText(f"Conecta la llave si aún no lo hiciste y toca su botón para continuar en {site}.")
+            # FinishTokenCollection, and also NotStarted or new states: wait for the key.
+            self.heading.setText(tr("Touch your security key"))
+            self.detail.setText(tr("Plug in the key if you have not done so yet and touch its button to continue on {site}.").format(site=site))
             self._show_only()
         self.adjustSize()
 
@@ -139,27 +141,27 @@ class WebAuthDialog(QDialog):
         self._new_pin = reason in ("Set", "Change")
         self._min_length = max(4, int(getattr(info, "minPinLength", 4) or 4))
         if reason == "Set":
-            self.heading.setText("Crea un PIN para la llave")
-            self.detail.setText(f"La llave necesita un PIN de al menos {self._min_length} caracteres.")
+            self.heading.setText(tr("Create a PIN for the key"))
+            self.detail.setText(tr("The key needs a PIN of at least {count} characters.").format(count=self._min_length))
         elif reason == "Change":
-            self.heading.setText("Cambia el PIN de la llave")
-            self.detail.setText(f"Hay que definir un PIN nuevo, de al menos {self._min_length} caracteres.")
+            self.heading.setText(tr("Change the key's PIN"))
+            self.detail.setText(tr("A new PIN has to be set, of at least {count} characters.").format(count=self._min_length))
         else:
-            self.heading.setText("Escribe el PIN de la llave")
-            self.detail.setText(f"Se necesita para continuar en {site}.")
-        self.pin.setPlaceholderText("PIN nuevo" if self._new_pin else "PIN de la llave")
+            self.heading.setText(tr("Enter the key's PIN"))
+            self.detail.setText(tr("It is needed to continue on {site}.").format(site=site))
+        self.pin.setPlaceholderText(tr("New PIN") if self._new_pin else tr("Security key PIN"))
         self.pin.clear()
         self.confirm.clear()
-        self.primary.setText("Continuar")
+        self.primary.setText(tr("Continue"))
         self._show_only(self.pin, self.primary, self.error, *([self.confirm] if self._new_pin else []))
         problem = PIN_ERRORS.get(_name(info.error), "")
         attempts = int(getattr(info, "remainingAttempts", 0) or 0)
         if problem and 0 < attempts <= 5:
-            problem += f" Quedan {attempts} intentos."
+            problem += tr(" {count} attempts left.").format(count=attempts)
         self.error.setText(problem)
         self.pin.setFocus()
 
-    # --- acciones -----------------------------------------------------------------
+    # --- actions ------------------------------------------------------------------
 
     def _primary(self) -> None:
         if self._state == "SelectAccount":
@@ -169,10 +171,10 @@ class WebAuthDialog(QDialog):
         elif self._state == "CollectPin":
             pin = self.pin.text()
             if len(pin) < self._min_length:
-                self.error.setText(f"El PIN debe tener al menos {self._min_length} caracteres.")
+                self.error.setText(tr("The PIN must be at least {count} characters long.").format(count=self._min_length))
                 return
             if self._new_pin and pin != self.confirm.text():
-                self.error.setText("Los dos PIN no coinciden.")
+                self.error.setText(tr("The two PINs do not match."))
                 return
             self.request.setPin(pin)
             self.pin.clear()
@@ -188,7 +190,7 @@ class WebAuthDialog(QDialog):
 
 
 def show_dialog(request, parent) -> WebAuthDialog:
-    log.info("petición WebAuthn para %s", request.relyingPartyId())
+    log.info("WebAuthn request for %s", request.relyingPartyId())
     dialog = WebAuthDialog(request, parent)
     dialog.open()
     return dialog

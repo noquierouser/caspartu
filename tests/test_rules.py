@@ -123,7 +123,7 @@ class Helpers(unittest.TestCase):
     def test_provisional_titles(self):
         for title in ("", "  ", "https://www.canva.com/design/x", "www.canva.com/design/DAF/edit", "Redirecting... | Canva", "about:blank"):
             self.assertTrue(rules.is_provisional_title(title), title)
-        for title in ("Falab - Presentación (4:3)", "Inicio - Canva", "Prueba Programación - Video"):
+        for title in ("Falab - Presentación (4:3)", "Home - Canva", "Programming Test - Video"):
             self.assertFalse(rules.is_provisional_title(title), title)
 
     def test_redact_drops_query_and_fragment(self):

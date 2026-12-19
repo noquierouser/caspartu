@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Icono propio de caspartu (no oficial). La «C» procede de la fuente Kaushan Script
-     (SIL Open Font License 1.1), convertida a trazado. -->
+<!-- Caspartú's own icon (unofficial). The "C" comes from the Kaushan Script typeface
+     (SIL Open Font License 1.1), converted to outlines. -->
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
   <defs>
     <linearGradient id="g" x1="40" y1="24" x2="216" y2="232" gradientUnits="userSpaceOnUse">
