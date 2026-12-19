@@ -180,7 +180,10 @@ class PopupWindow(QMainWindow):
         self.setCentralWidget(self.view)
         self.setWindowTitle(APP_TITLE)
         self.resize(560, 760)
-        self.page.titleChanged.connect(lambda title: self.setWindowTitle(title or APP_TITLE))
+        # While a page loads its "title" is the whole URL; sign-in URLs run to thousands of characters.
+        self.page.titleChanged.connect(
+            lambda title: self.setWindowTitle(APP_TITLE if rules.is_provisional_title(title) else title)
+        )
         self.page.windowCloseRequested.connect(self.close)
         self.page.geometryChangeRequested.connect(lambda rect: self.resize(rect.size()) if rect.isValid() else None)
 
