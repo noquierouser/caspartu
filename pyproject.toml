@@ -8,7 +8,7 @@ dynamic = ["version"]
 description = "Unofficial Canva client for Linux: its own window with tabs, an eyedropper and canva:// links"
 readme = "README.md"
 license = { text = "MIT" }
-authors = [{ name = "Valentina González Luengo", email = "noquierouser@pm.me" }]
+authors = [{ name = "Valentina González Luengo", email = "valentina.gonzalez@noquierouser.com" }]
 requires-python = ">=3.10"
 # PySide6 (with Qt WebEngine) and PyGObject come from the system; see the README.
 dependencies = []

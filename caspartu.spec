@@ -62,5 +62,5 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/caspartu.desktop
 %{_datadir}/icons/hicolor/scalable/apps/caspartu.svg
 
 %changelog
-* Sat Dec 19 2026 Valentina González Luengo <noquierouser@pm.me> - 0.1.0-1
+* Sat Dec 19 2026 Valentina González Luengo <valentina.gonzalez@noquierouser.com> - 0.1.0-1
 - Initial package
