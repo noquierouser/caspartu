@@ -1,0 +1,12 @@
+# Material de referencia de terceros (código propietario de Canva y proyectos ajenos): no se versiona.
+/referencias/
+/fase0/
+
+__pycache__/
+*.py[cod]
+/build/
+/dist/
+*.egg-info/
+/rpmbuild/
+*.rpm
+*.tar.gz

@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "caspartu"
+dynamic = ["version"]
+description = "Cliente no oficial de Canva para Linux: ventana propia con pestañas, cuentagotas y enlaces canva://"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+# PySide6 (con Qt WebEngine) y PyGObject se toman del sistema; ver README.
+dependencies = []
+
+[project.gui-scripts]
+caspartu = "caspartu.app:main"
+
+[tool.setuptools]
+packages = ["caspartu"]
+
+[tool.setuptools.package-data]
+caspartu = ["assets/*.svg", "assets/ui/*.svg"]
+
+[tool.setuptools.dynamic]
+version = { attr = "caspartu.__version__" }
