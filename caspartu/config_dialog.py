@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QGroupBox,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QListWidget,
     QListWidgetItem,
     QPushButton,
@@ -40,10 +41,36 @@ def _note(text: str, indent: int = 24) -> QLabel:
     return label
 
 
-def language_label(name: str) -> str:
-    """'es-ES' → 'Español de España', in each dictionary's own language."""
-    language = QLocale(name.replace("-", "_")).nativeLanguageName()
-    return f"{language[:1].upper()}{language[1:]}" if language else name
+def _locale(name: str) -> QLocale:
+    return QLocale(name.replace("-", "_"))
+
+
+def language_labels(names: list[str]) -> dict[str, str]:
+    """Readable, distinct labels for dictionary names: 'es_CL' → 'Español (Chile)'.
+
+    Qt only has regional names for a few variants ('español de México') and plain
+    'español' for the rest, which would make most entries look the same. So each label is
+    the plain language name plus the territory, both in the dictionary's own language.
+    """
+    plain: dict[str, str] = {}
+    for name in names:
+        locale = _locale(name)
+        native = locale.nativeLanguageName()
+        code = locale.name().split("_")[0]
+        # The shortest name among a language's variants is the one without a region in it.
+        if native and (code not in plain or len(native) < len(plain[code])):
+            plain[code] = native
+    labels = {}
+    for name in names:
+        locale = _locale(name)
+        language = plain.get(locale.name().split("_")[0], "")
+        if not language:
+            labels[name] = name
+            continue
+        language = language[:1].upper() + language[1:]
+        territory = locale.nativeTerritoryName()
+        labels[name] = f"{language} ({territory})" if territory and territory not in language else language
+    return labels
 
 
 class SettingsDialog(QDialog):
@@ -114,19 +141,35 @@ class SettingsDialog(QDialog):
         self.spellcheck.setChecked(bool(state.get("spellcheck")) and bool(dictionaries))
         self.spellcheck.setEnabled(bool(dictionaries))
         form.addWidget(self.spellcheck)
-        self.languages = QListWidget(spelling)
-        self.languages.setMaximumHeight(96)
         chosen = set(state.get("spellcheck_languages") or [])
-        for name in dictionaries:
-            item = QListWidgetItem(language_label(name), self.languages)
+        labels = language_labels(dictionaries)
+        system = QLocale.system().name().split("_")[0]
+
+        def order(name: str):
+            # Selected first, then the variants of the system language, then the rest by name.
+            same_language = _locale(name).name().split("_")[0] == system
+            return (name not in chosen, not same_language, labels[name].casefold())
+
+        self.language_filter = QLineEdit(spelling)
+        self.language_filter.setPlaceholderText(tr("Filter languages…"))
+        self.language_filter.setClearButtonEnabled(True)
+        self.language_filter.textChanged.connect(self._filter_languages)
+        # With only a handful of dictionaries the filter is just clutter.
+        self.language_filter.setVisible(len(dictionaries) > 8)
+        form.addWidget(self.language_filter)
+        self.languages = QListWidget(spelling)
+        self.languages.setFixedHeight(132 if len(dictionaries) > 4 else 80)
+        for name in sorted(dictionaries, key=order):
+            item = QListWidgetItem(labels[name], self.languages)
             item.setData(Qt.ItemDataRole.UserRole, name)
+            item.setToolTip(name)
             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
             item.setCheckState(Qt.CheckState.Checked if name in chosen else Qt.CheckState.Unchecked)
         self.languages.setVisible(bool(dictionaries))
-        self.languages.setEnabled(self.spellcheck.isChecked())
-        self.spellcheck.toggled.connect(self.languages.setEnabled)
+        for widget in (self.languages, self.language_filter):
+            widget.setEnabled(self.spellcheck.isChecked())
+            self.spellcheck.toggled.connect(widget.setEnabled)
         form.addWidget(self.languages)
-        system = QLocale.system().name().split("_")[0]
         if not dictionaries:
             form.addWidget(_note(tr("No dictionaries are installed. Add them with the system's hunspell packages."), 0))
         elif not any(name.replace("-", "_").split("_")[0] == system for name in dictionaries):
@@ -158,6 +201,13 @@ class SettingsDialog(QDialog):
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
+
+    def _filter_languages(self, text: str) -> None:
+        wanted = text.strip().casefold()
+        for row in range(self.languages.count()):
+            item = self.languages.item(row)
+            haystack = f"{item.text()} {item.data(Qt.ItemDataRole.UserRole)}".casefold()
+            item.setHidden(bool(wanted) and wanted not in haystack)
 
     def _set_folder(self, folder: str) -> None:
         self._download_dir = folder
