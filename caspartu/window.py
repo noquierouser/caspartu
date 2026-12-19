@@ -21,7 +21,7 @@ from PySide6.QtWebEngineCore import (
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QMainWindow, QMenu, QMessageBox, QTabBar, QWidgetAction
 
-from . import __version__, chrome, decoration, icon, rules, settings, widgets
+from . import __version__, chrome, decoration, icon, rules, settings, webauth, widgets
 from .config_dialog import SettingsDialog
 from .downloads import DownloadManager, Notifier
 from .eyedropper import BRIDGE_NAME, ColorPicker, EyeDropperBridge
@@ -87,6 +87,7 @@ class WebPage(QWebEnginePage):
         self.newWindowRequested.connect(lambda request: self.window_ref.handle_new_window(self, request))
         self.permissionRequested.connect(self._on_permission)
         self.fullScreenRequested.connect(lambda request: self.window_ref.handle_fullscreen(request, self))
+        self.webAuthUxRequested.connect(self._on_webauth)
         self.renderProcessTerminated.connect(
             lambda status, code: log.error("el proceso de render terminó (%s, código %s)", status.name, code)
         )
@@ -123,6 +124,11 @@ class WebPage(QWebEnginePage):
         if self.fresh and self.role == EDITOR:
             self.window_ref.discard_page(self)
         return False
+
+    def _on_webauth(self, request) -> None:
+        # Llave de seguridad o passkey: el diálogo va sobre la ventana que muestra esta página.
+        view = QWebEngineView.forPage(self)
+        webauth.show_dialog(request, view.window() if view is not None else self.window_ref)
 
     def javaScriptConfirm(self, url: QUrl, message: str) -> bool:
         if not self.closing:
