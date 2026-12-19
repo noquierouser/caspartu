@@ -140,7 +140,10 @@ def features():
     # Menú de la app.
     app_menu = win.build_app_menu()
     top = [action.text() for action in app_menu.actions() if action.text()]
-    check({"Editar", "Ver", "Pestaña", "Descargas", "Ventana", "Ayuda"} <= set(top), f"menú de la app: {top}")
+    submenus = [action.text() for action in app_menu.actions() if action.menu()]
+    nested = [sub.text() for action in app_menu.actions() if action.menu() for sub in action.menu().actions() if sub.menu()]
+    check(submenus == ["Editar", "Pestaña", "Ayuda"] and not nested and "Configuración…" in top,
+          f"menú de la app con un solo nivel de submenús: {submenus}")
 
     # Sin conexión.
     domains = QWebEngineLoadingInfo.ErrorDomain

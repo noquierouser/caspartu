@@ -1050,6 +1050,10 @@ class MainWindow(QMainWindow):
             self.tabs.setCurrentIndex(index)
 
     def build_app_menu(self) -> QMenu:
+        """Menú «⋯»: acciones frecuentes arriba y un solo nivel de submenús.
+
+        Las preferencias no están aquí: viven todas en el diálogo de configuración.
+        """
         menu = QMenu(self)
         current = self.current_view()
         actions = QWebEnginePage.WebAction
@@ -1059,6 +1063,16 @@ class MainWindow(QMainWindow):
         reopen = menu.addAction("Volver a abrir última pestaña cerrada\tCtrl+Shift+T", self.reopen_closed_tab)
         reopen.setEnabled(bool(self.closed_urls))
         menu.addAction("Volver a cargar la pestaña\tCtrl+R", self._page_action(actions.Reload))
+        menu.addSeparator()
+
+        # Escala en una fila, sin submenú: − 100 % +
+        zoom_row = widgets.ZoomRow("Escala", round(self.group.zoom * 100), menu)
+        zoom_row.stepped.connect(lambda direction: (self.zoom_by(direction), zoom_row.set_percent(round(self.group.zoom * 100))))
+        zoom_row.reset.connect(lambda: (self.group.set_zoom(1.0), zoom_row.set_percent(100)))
+        holder = QWidgetAction(menu)
+        holder.setDefaultWidget(zoom_row)
+        menu.addAction(holder)
+        menu.addAction("Abrir carpeta de descargas", self.open_download_dir)
         menu.addSeparator()
 
         edit = menu.addMenu("Editar")
@@ -1077,60 +1091,25 @@ class MainWindow(QMainWindow):
                 continue
             # El atajo solo se muestra: la propia página ya responde a esas teclas.
             edit.addAction(f"{label}\t{keys}", self._page_action(action))
-        edit.addSeparator()
-        self._fill_spellcheck_menu(edit.addMenu("Ortografía"))
-
-        view_menu = menu.addMenu("Ver")
-        scale = view_menu.addMenu(f"Escala de interfaz: {round(self.group.zoom * 100)} %")
-        scale.addAction("Restablecer", lambda: self.group.set_zoom(1.0))
-        scale.addAction("Aumentar\tCtrl+Shift++", lambda: self.zoom_by(1))
-        scale.addAction("Reducir\tCtrl+Shift+-", lambda: self.zoom_by(-1))
 
         tab_menu = menu.addMenu("Pestaña")
         tab_menu.addAction("Seleccionar pestaña siguiente\tCtrl+Tab", lambda: self._step_tab(1))
         tab_menu.addAction("Seleccionar pestaña anterior\tCtrl+Shift+Tab", lambda: self._step_tab(-1))
         tab_menu.addSeparator()
         self._fill_tab_actions(tab_menu, current)
+        menu.addSeparator()
 
-        downloads_menu = menu.addMenu("Descargas")
-        downloads_menu.addAction("Abrir carpeta de descargas", self.open_download_dir)
-        downloads_menu.addAction("Cambiar carpeta de descargas…", self.choose_download_dir)
-        downloads_menu.addAction("Usar la carpeta del sistema", lambda: self._set_download_dir(""))
-        ask = downloads_menu.addAction("Preguntar dónde guardar cada archivo")
-        ask.setCheckable(True)
-        ask.setChecked(bool(self.preferences.get("ask_download_location")))
-        ask.toggled.connect(self._set_ask_download_location)
-
-        window_menu = menu.addMenu("Ventana")
-        window_menu.addAction("Minimizar", self.showMinimized)
-        if decoration.integration_supported():
-            border = window_menu.addAction("Usar el borde y la sombra del tema del sistema")
-            border.setCheckable(True)
-            border.setChecked(decoration.titlebar_hidden_by_theme())
-            border.toggled.connect(self._set_theme_border)
-
+        menu.addAction("Configuración…", self.show_settings)
         help_menu = menu.addMenu("Ayuda")
         help_menu.addAction("Ayuda de Canva", lambda: open_external(HELP_URL))
-        help_menu.addAction("Acerca de Caspartú", self.show_about)
-        trouble = help_menu.addMenu("Solución de problemas")
-        hardware = trouble.addAction("Aceleración por hardware")
-        hardware.setCheckable(True)
-        hardware.setChecked(not self.preferences.get("disable_hardware_acceleration"))
-        hardware.toggled.connect(self._set_hardware_acceleration)
-        discard = trouble.addAction("Liberar la memoria de las pestañas inactivas")
-        discard.setCheckable(True)
-        discard.setChecked(bool(self.preferences.get("discard_inactive_tabs")))
-        discard.toggled.connect(lambda enabled: self._set_preference("discard_inactive_tabs", enabled))
         if not self.profile.isOffTheRecord():
             # En una sesión temporal no hay datos propios que restablecer.
-            trouble.addSeparator()
-            trouble.addAction("Restablecer los datos de la app…", self.confirm_reset)
-
+            help_menu.addAction("Restablecer los datos de la app…", self.confirm_reset)
+        help_menu.addSeparator()
+        help_menu.addAction("Acerca de Caspartú", self.show_about)
         menu.addSeparator()
         if self.secondary:
             menu.addAction("Cerrar ventana", self.close)
-        menu.addAction("Configuración…", self.show_settings)
-        menu.addSeparator()
         menu.addAction("Salir de Caspartú\tCtrl+Q", self.group.main.close)
         return menu
 
@@ -1196,49 +1175,11 @@ class MainWindow(QMainWindow):
         menu.exec(self.plus_button.mapToGlobal(QPoint(0, self.plus_button.height() + 2)))
         menu.deleteLater()
 
-    def _fill_spellcheck_menu(self, menu: QMenu) -> None:
-        group = self.group
-        active = group.spellcheck_languages()
-        check = menu.addAction("Revisar ortografía")
-        check.setCheckable(True)
-        check.setChecked(bool(self.preferences.get("spellcheck")) and bool(active))
-        check.setEnabled(bool(group.dictionaries))
-        check.toggled.connect(self._set_spellcheck)
-        menu.addSeparator()
-        language = QLocale.system().name().split("_")[0]
-        # Primero los del idioma del sistema; el resto, en un submenú para no alargar la lista.
-        own = [name for name in group.dictionaries if name.split("_")[0] == language]
-        rest = [name for name in group.dictionaries if name not in own]
-        for names, target in ((own, menu), (rest, menu.addMenu("Otros idiomas") if rest else None)):
-            for name in names:
-                entry = target.addAction(QLocale(name).nativeLanguageName().capitalize() + f" ({name})")
-                entry.setCheckable(True)
-                entry.setChecked(name in active)
-                entry.toggled.connect(lambda enabled, n=name: self._toggle_spellcheck_language(n, enabled))
-        if not own:
-            hint = menu.addAction(f"No hay diccionario de tu idioma ({language}) instalado")
-            hint.setEnabled(False)
-
     # --- preferencias ---------------------------------------------------------
 
     def _set_preference(self, key: str, value) -> None:
         self.preferences[key] = value
         self.group.save()
-
-    def _set_spellcheck(self, enabled: bool) -> None:
-        self._set_preference("spellcheck", bool(enabled))
-        self.group.apply_spellcheck()
-
-    def _toggle_spellcheck_language(self, name: str, enabled: bool) -> None:
-        languages = list(self.group.spellcheck_languages())
-        if enabled and name not in languages:
-            languages.append(name)
-        elif not enabled and name in languages:
-            languages.remove(name)
-        self.preferences["spellcheck_languages"] = languages
-        self.preferences["spellcheck"] = bool(languages)
-        self.group.save()
-        self.group.apply_spellcheck()
 
     def zoom_by(self, direction: int) -> None:
         self.group.set_zoom(settings.zoom_step(self.group.zoom, direction))
@@ -1255,16 +1196,6 @@ class MainWindow(QMainWindow):
         box.exec()
         if box.clickedButton() is now:
             self.group.restart_requested.emit()
-
-    def _set_theme_border(self, enabled: bool) -> None:
-        if decoration.set_theme_integration(enabled):
-            self._ask_restart(
-                "La ventana usará el borde y la sombra del tema del sistema."
-                if enabled
-                else "La ventana dejará de usar el borde del tema del sistema."
-            )
-        else:
-            self.statusBar().showMessage("No se pudo cambiar la configuración del tema de ventanas", 8000)
 
     # --- configuración --------------------------------------------------------
 
@@ -1351,10 +1282,6 @@ class MainWindow(QMainWindow):
         for window in self.group.windows:
             window.setWindowIcon(current)
 
-    def _set_hardware_acceleration(self, enabled: bool) -> None:
-        self._set_preference("disable_hardware_acceleration", not enabled)
-        self._ask_restart("Aceleración por hardware " + ("activada." if enabled else "desactivada."))
-
     def confirm_reset(self) -> None:
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Icon.Warning)
@@ -1384,19 +1311,6 @@ class MainWindow(QMainWindow):
 
     def open_download_dir(self) -> None:
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(settings.download_dir(self.preferences))))
-
-    def choose_download_dir(self) -> None:
-        current = str(settings.download_dir(self.preferences))
-        chosen = QFileDialog.getExistingDirectory(self, "Carpeta de descargas", current)
-        if chosen:
-            self._set_download_dir(chosen)
-
-    def _set_download_dir(self, folder: str) -> None:
-        self._set_preference("download_dir", folder)
-        self.statusBar().showMessage(f"Las descargas se guardarán en {settings.download_dir(self.preferences)}", 8000)
-
-    def _set_ask_download_location(self, enabled: bool) -> None:
-        self._set_preference("ask_download_location", bool(enabled))
 
     # --- ventana --------------------------------------------------------------
 

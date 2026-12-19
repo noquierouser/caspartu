@@ -9,7 +9,7 @@ from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPixmap
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
 from PySide6.QtWebEngineCore import QWebEngineLoadingInfo, QWebEnginePage
 from PySide6.QtWebEngineWidgets import QWebEngineView
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton, QToolButton, QVBoxLayout, QWidget
 
 from . import rules
 
@@ -211,6 +211,42 @@ def design_link(text: str) -> str | None:
     if target and (rules.design_id(target) or "/design/" in target):
         return target
     return None
+
+
+class ZoomRow(QWidget):
+    """Fila de menú «Escala  −  100 %  +»; pulsar el porcentaje lo devuelve a 100 %."""
+
+    stepped = Signal(int)
+    reset = Signal()
+
+    def __init__(self, label: str, percent: int, parent=None):
+        super().__init__(parent)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(28, 2, 8, 2)
+        layout.setSpacing(4)
+        layout.addWidget(QLabel(label, self))
+        layout.addStretch(1)
+        self.minus = self._button("−", "Reducir (Ctrl+Shift+-)")
+        self.value = self._button("", "Restablecer a 100 %")
+        self.value.setMinimumWidth(56)
+        self.plus = self._button("+", "Aumentar (Ctrl+Shift++)")
+        self.minus.clicked.connect(lambda: self.stepped.emit(-1))
+        self.plus.clicked.connect(lambda: self.stepped.emit(1))
+        self.value.clicked.connect(self.reset.emit)
+        for button in (self.minus, self.value, self.plus):
+            layout.addWidget(button)
+        self.set_percent(percent)
+
+    def _button(self, text: str, tooltip: str) -> QToolButton:
+        button = QToolButton(self)
+        button.setText(text)
+        button.setToolTip(tooltip)
+        button.setAutoRaise(True)
+        button.setMinimumSize(28, 26)
+        return button
+
+    def set_percent(self, percent: int) -> None:
+        self.value.setText(f"{percent} %")
 
 
 class LinkBox(QWidget):
