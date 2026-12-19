@@ -8,9 +8,14 @@ dynamic = ["version"]
 description = "Cliente no oficial de Canva para Linux: ventana propia con pestañas, cuentagotas y enlaces canva://"
 readme = "README.md"
 license = { text = "MIT" }
+authors = [{ name = "Valentina González Luengo", email = "noquierouser@pm.me" }]
 requires-python = ">=3.10"
 # PySide6 (con Qt WebEngine) y PyGObject se toman del sistema; ver README.
 dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/noquierouser/caspartu"
+Issues = "https://github.com/noquierouser/caspartu/issues"
 
 [project.gui-scripts]
 caspartu = "caspartu.app:main"

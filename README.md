@@ -60,6 +60,7 @@ QT_QPA_PLATFORM=offscreen python3 tests/smoke_window.py
 QT_QPA_PLATFORM=offscreen python3 tests/smoke_tabs.py
 ```
 
-## Licencia
+## Autoría y licencia
 
-MIT. Ver [LICENSE](LICENSE).
+Hecho por Valentina González Luengo ([noquierouser](https://github.com/noquierouser)).
+Licencia MIT; ver [LICENSE](LICENSE).

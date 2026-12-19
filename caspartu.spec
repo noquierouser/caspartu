@@ -6,7 +6,8 @@ Summary:        Cliente no oficial de Canva con pestañas, cuentagotas y enlaces
 Obsoletes:      canva-linux < 0.2
 
 License:        MIT
-Source0:        %{name}-%{version}.tar.gz
+URL:            https://github.com/noquierouser/caspartu
+Source0:        %{url}/archive/v%{version}/%{name}-%{version}.tar.gz
 
 BuildArch:      noarch
 BuildRequires:  python3-devel
@@ -60,5 +61,5 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/caspartu.desktop
 %{_datadir}/icons/hicolor/scalable/apps/caspartu.svg
 
 %changelog
-* Sat Dec 19 2026 Valentina González Luengo - 0.1.0-1
+* Sat Dec 19 2026 Valentina González Luengo <noquierouser@pm.me> - 0.1.0-1
 - Primera versión empaquetada

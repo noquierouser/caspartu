@@ -1370,7 +1370,8 @@ class MainWindow(QMainWindow):
             "Acerca de Caspartú",
             f"<b>Caspartú</b> {__version__}<br>"
             "Cliente no oficial de canva.com hecho con Python, PySide6 y Qt WebEngine.<br><br>"
-            "No está afiliada a Canva ni respaldada por Canva.",
+            "No está afiliada a Canva ni respaldada por Canva.<br><br>"
+            '<a href="https://github.com/noquierouser/caspartu">github.com/noquierouser/caspartu</a>',
         )
 
     # --- descargas ------------------------------------------------------------
