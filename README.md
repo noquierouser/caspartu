@@ -1,20 +1,48 @@
+<p align="center">
+  <img src="caspartu/assets/caspartu.svg" width="96" alt="Caspartú icon">
+</p>
+
 # Caspartú
 
-An **unofficial** Canva client for Linux, built with Python, PySide6 and Qt WebEngine.
-It opens Canva in its own window and adds what the web version lacks on Linux:
+> — ¿Oui qué?
+> — Que la chanson, of course, passe-partout.
+>
+> — Les Luthiers, *Les nuits de Paris*
 
-- Tabs, like the official desktop app, with session restore.
-- An eyedropper, through the desktop portal (works on Wayland).
-- `canva://` links and a single running instance.
-- Download notifications, web notifications, spell checking and an offline notice.
-- Security keys and passkeys (WebAuthn).
+**Caspartú is an unofficial Canva client for Linux.** Canva has desktop apps for
+Windows and macOS but not for Linux, where the only option is the website in a
+browser tab. Caspartú gives Canva its own window, with the pieces the official
+app has and the website lacks.
 
-The interface is available in English and Spanish, following the system language.
+It is small: a few thousand lines of Python on top of PySide6 and Qt WebEngine,
+using the Qt your distribution already ships. No Electron, no bundled browser.
 
-The name comes from *passe-partout*: the mat that frames an artwork without being the artwork.
+## What it does
 
-This project is not affiliated with or endorsed by Canva. "Canva" and its logo are trademarks
-of Canva Pty Ltd. No Canva code or assets are included.
+- **Tabs for your designs**, like the official app. They come back when you
+  reopen the app, and you can reopen the last one you closed.
+- **An eyedropper** that picks a colour from anywhere on the screen, through the
+  desktop portal. It works on Wayland.
+- **`canva://` links** open in the window that is already running.
+- **Security keys and passkeys** for signing in.
+- **Downloads** with a notification that takes you to the file, and a folder you
+  choose.
+- **A warning before you close** a design that has unsaved changes.
+- **Spell checking** with your system's dictionaries, and a notice when you are
+  offline.
+- **English and Spanish**, following your system language.
+
+## About the name
+
+A *passe-partout* is the mat that frames an artwork without being the artwork,
+and also a key that opens every door. Caspartú does a bit of both for Canva,
+borrows its initial, and takes the rest from the Spanish spelling, *paspartú*.
+
+## Not affiliated with Canva
+
+This project is not affiliated with or endorsed by Canva. "Canva" and its logo
+are trademarks of Canva Pty Ltd. No Canva code or assets are included; you need
+your own Canva account, and everything you do in it goes straight to Canva.
 
 ## Requirements
 
