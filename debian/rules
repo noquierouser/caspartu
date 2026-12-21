@@ -1,0 +1,12 @@
+#!/usr/bin/make -f
+export PYBUILD_NAME = caspartu
+
+%:
+	dh $@ --with python3 --buildsystem=pybuild
+
+override_dh_auto_test:
+ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
+	desktop-file-validate data/caspartu.desktop
+	CASPARTU_LANG=en QT_QPA_PLATFORM=offscreen HOME=$(CURDIR)/debian/.test-home \
+		python3 -m unittest discover -s tests -p 'test_*.py'
+endif

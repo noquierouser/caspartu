@@ -1,0 +1,35 @@
+# Maintainer: Valentina González Luengo <valentina.gonzalez@noquierouser.com>
+pkgname=caspartu
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Unofficial Canva client with tabs, an eyedropper and canva:// links"
+arch=('any')
+url="https://github.com/noquierouser/caspartu"
+license=('MIT')
+depends=('python' 'pyside6' 'qt6-webengine' 'qt6-webchannel' 'hicolor-icon-theme')
+makedepends=('python-build' 'python-installer' 'python-setuptools' 'python-wheel')
+checkdepends=('desktop-file-utils')
+optdepends=('python-gobject: eyedropper and opening the downloads folder'
+            'xdg-desktop-portal: eyedropper'
+            'libnotify: download notifications')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+build() {
+  cd "$pkgname-$pkgver"
+  python -m build --wheel --no-isolation
+}
+
+check() {
+  cd "$pkgname-$pkgver"
+  desktop-file-validate data/caspartu.desktop
+  CASPARTU_LANG=en QT_QPA_PLATFORM=offscreen python -m unittest discover -s tests -p 'test_*.py'
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+  python -m installer --destdir="$pkgdir" dist/*.whl
+  install -Dm644 data/caspartu.desktop "$pkgdir/usr/share/applications/caspartu.desktop"
+  install -Dm644 caspartu/assets/caspartu.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/caspartu.svg"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

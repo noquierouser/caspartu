@@ -19,21 +19,41 @@ of Canva Pty Ltd. No Canva code or assets are included.
 ## Requirements
 
 - Python 3.10 or later.
-- PySide6 with Qt WebEngine (`python3-pyside6` on Fedora and EPEL), Qt 6.7 or later.
+- PySide6 with Qt WebEngine, Qt 6.7 or later (`python3-pyside6` on Fedora and EPEL,
+  `python3-pyside6.qtwebenginewidgets` on Debian and Ubuntu, `pyside6` on Arch).
 - Optional: PyGObject (`python3-gobject`) and `xdg-desktop-portal` for the eyedropper;
   `libnotify` for notifications.
 
 ## Installing
 
-### RPM (Fedora, EL10 with EPEL)
+Packages for each release are on the
+[releases page](https://github.com/noquierouser/caspartu/releases).
+
+| Distribution | Package | Install with |
+|---|---|---|
+| Fedora 43, 44, 45 | `caspartu-<version>-1.fc<N>.noarch.rpm` | `sudo dnf install ./caspartu-*.rpm` |
+| RHEL, AlmaLinux, Rocky 10 (with EPEL) | `caspartu-<version>-1.el10.noarch.rpm` | `sudo dnf install ./caspartu-*.rpm` |
+| Debian 13, Ubuntu 26.04 and later | `caspartu_<version>-1_all.deb` | `sudo apt install ./caspartu_*.deb` |
+| Arch Linux | `PKGBUILD` | `makepkg -si` in the folder holding it |
+
+Distributions without PySide6 and Qt WebEngine 6.7 or later in their repositories
+(Debian 12, Ubuntu 24.04) are not supported by these packages.
+
+### Building the packages
+
+All of them build from a source tarball of the tagged commit:
 
 ```sh
-git archive --format=tar.gz --prefix=caspartu-0.1.0/ -o caspartu-0.1.0.tar.gz HEAD
-mock -r fedora-45-x86_64 --spec caspartu.spec --sources . --resultdir rpmbuild
-sudo dnf install rpmbuild/caspartu-0.1.0-1.*.noarch.rpm
+git archive --format=tar.gz --prefix=caspartu-0.1.0/ -o caspartu-0.1.0.tar.gz v0.1.0
 ```
 
-### For the current user, without an RPM
+- **RPM:** `mock -r fedora-45-x86_64 --spec caspartu.spec --sources . --resultdir rpmbuild`
+  (also `fedora-43-x86_64`, `fedora-44-x86_64` and `centos-stream+epel-10-x86_64`).
+- **deb:** unpack the tarball in a Debian 13 system or container and run
+  `apt-get build-dep ./ && dpkg-buildpackage -us -uc -b` inside it.
+- **Arch:** `makepkg` next to `packaging/arch/PKGBUILD`.
+
+### For the current user, without a package
 
 ```sh
 scripts/install.sh      # installs into ~/.local, no sudo

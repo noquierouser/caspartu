@@ -56,7 +56,7 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/caspartu.desktop
 
 %files -f %{pyproject_files}
 %license LICENSE
-%doc README.md
+%doc README.md CHANGELOG.md
 %{_bindir}/caspartu
 %{_datadir}/applications/caspartu.desktop
 %{_datadir}/icons/hicolor/scalable/apps/caspartu.svg

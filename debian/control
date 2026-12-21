@@ -1,0 +1,51 @@
+Source: caspartu
+Section: graphics
+Priority: optional
+Maintainer: Valentina González Luengo <valentina.gonzalez@noquierouser.com>
+Rules-Requires-Root: no
+Build-Depends:
+ debhelper-compat (= 13),
+ dh-python,
+ pybuild-plugin-pyproject,
+ python3-all,
+ python3-setuptools,
+ desktop-file-utils,
+ python3-pyside6.qtcore <!nocheck>,
+ python3-pyside6.qtgui <!nocheck>,
+ python3-pyside6.qtwidgets <!nocheck>,
+ python3-pyside6.qtnetwork <!nocheck>,
+ python3-pyside6.qtwebchannel <!nocheck>,
+ python3-pyside6.qtwebenginecore <!nocheck>,
+ python3-pyside6.qtwebenginewidgets <!nocheck>,
+Standards-Version: 4.7.2
+Homepage: https://github.com/noquierouser/caspartu
+Vcs-Browser: https://github.com/noquierouser/caspartu
+Vcs-Git: https://github.com/noquierouser/caspartu.git
+
+Package: caspartu
+Architecture: all
+Depends:
+ ${misc:Depends},
+ ${python3:Depends},
+ python3-pyside6.qtcore (>= 6.8),
+ python3-pyside6.qtgui,
+ python3-pyside6.qtwidgets,
+ python3-pyside6.qtnetwork,
+ python3-pyside6.qtwebchannel,
+ python3-pyside6.qtwebenginecore,
+ python3-pyside6.qtwebenginewidgets,
+ hicolor-icon-theme,
+Recommends:
+ python3-gi,
+ gir1.2-glib-2.0,
+ xdg-desktop-portal,
+ libnotify-bin,
+Description: Unofficial Canva client with tabs, an eyedropper and canva:// links
+ Caspartú opens Canva in its own window, built with PySide6 and Qt WebEngine,
+ and adds what the web version lacks on Linux: tabs with session restore, an
+ eyedropper through the desktop portal, canva:// links, security keys and a
+ single running instance.
+ .
+ This is an unofficial project, not affiliated with Canva. It does not ship
+ Canva's icon: the application settings let each user download it into their
+ own account.
