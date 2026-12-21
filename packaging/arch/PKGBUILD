@@ -12,8 +12,8 @@ checkdepends=('desktop-file-utils')
 optdepends=('python-gobject: eyedropper and opening the downloads folder'
             'xdg-desktop-portal: eyedropper'
             'libnotify: download notifications')
-source=("$pkgname-$pkgver.tar.gz::$url/archive/v$pkgver.tar.gz")
-sha256sums=('SKIP')
+source=("$url/archive/v$pkgver/$pkgname-$pkgver.tar.gz")
+sha256sums=('b5ea16262b4ba99dcb72ad5005e944f532e1d67d7262681f7f7b9824f7cf1d79')
 
 build() {
   cd "$pkgname-$pkgver"
